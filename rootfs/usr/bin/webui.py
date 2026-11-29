@@ -1032,16 +1032,62 @@ def drivers_delete(name: str) -> tuple[bool, dict]:
 # block against the header of each meter's latest frame, then (decode=True) a
 # trial decode of that frame with the driver, the way Compare does it - a
 # one-shot process with the checked copy, never a running instance.
-_MVT_RE = re.compile(r"^\s*mvt\s*=\s*([A-Za-z@]{3})\s*,\s*([0-9A-Fa-f]{1,2})\s*,\s*([0-9A-Fa-f]{1,2})\s*$", re.M)
+# wmbusmeters reads the detect block with its XMQ parser, so every form it
+# accepts must be read here too, or the tab lists no meter for a driver that
+# works: several mvt on one line ("detect { mvt = AAA,05,07 mvt = ... }", the
+# form its own error message suggests), a quoted value, the manufacturer as
+# four hex digits, and * for any version or type (izarv2 uses it).
+_MVT_RE = re.compile(r"""\bmvt\s*=\s*(?:'([^']*)'|"([^"]*)"|([^\s{}'"]+))""")
 MATCH_DECODE_LIMIT = 12  # trial decodes per driver and request
 
 
+def _mvt_byte(value: str):
+    """A version or type: an int 0-255, None for the * wildcard, False if bad."""
+    value = value.strip()
+    if value == "*":
+        return None
+    if not re.fullmatch(r"[0-9A-Fa-f]{1,2}", value):
+        return False
+    return int(value, 16)
+
+
+def _mvt_mfct(value: str) -> str:
+    """Three letters, from "KAW" or from its four-hex-digit code ("2c37")."""
+    value = value.strip()
+    if re.fullmatch(r"[A-Z]{3}", value):
+        return value
+    if re.fullmatch(r"[0-9A-Fa-f]{4}", value):
+        code = int(value, 16)
+        letters = [((code >> s) & 0x1F) for s in (10, 5, 0)]
+        if all(1 <= c <= 26 for c in letters):
+            return "".join(chr(c + 64) for c in letters)
+    return ""
+
+
 def driver_mvts(path: Path) -> set:
+    """{(mfct, version, type)} of a driver's detect block; None = any."""
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return set()
-    return {(m.upper(), int(v, 16), int(t, 16)) for m, v, t in _MVT_RE.findall(text)}
+    out = set()
+    for groups in _MVT_RE.findall(text):
+        fields = "".join(groups).split(",")
+        if len(fields) != 3:
+            continue
+        mfct, version, mtype = _mvt_mfct(fields[0]), _mvt_byte(fields[1]), _mvt_byte(fields[2])
+        if mfct and version is not False and mtype is not False:
+            out.add((mfct, version, mtype))
+    return out
+
+
+def mvt_matches(mvts: set, mfct: str, version: int, mtype: int) -> bool:
+    return any(m == mfct and v in (None, version) and t in (None, mtype) for m, v, t in mvts)
+
+
+def mvt_text(mvt: tuple) -> str:
+    m, v, t = mvt
+    return f"{m},{'*' if v is None else f'{v:02x}'},{'*' if t is None else f'{t:02x}'}"
 
 
 def frame_header(raw: str) -> tuple | None:
@@ -1111,7 +1157,7 @@ def external_driver_matches(decode: bool = True) -> dict:
         order.sort(key=lambda kv: kv[0] not in configured)
         for mid, (raw, ts) in order:
             h = headers[mid]
-            if not h or (h[1], h[2], h[3]) not in mvts:
+            if not h or not mvt_matches(mvts, h[1], h[2], h[3]):
                 continue
             cfg = configured.get(mid)
             entry = {"id": mid, "mvt": f"{h[1]},{h[2]:02x},{h[3]:02x}", "last_seen": ts,
@@ -1126,7 +1172,7 @@ def external_driver_matches(decode: bool = True) -> dict:
                     entry["values"] = _preview_values(fields)
                     entry["state"] = "decoded" if entry["values"] else "no_values"
             meters.append(entry)
-        drivers.append({"name": name, "mvts": sorted(f"{m},{v:02x},{t:02x}" for m, v, t in mvts),
+        drivers.append({"name": name, "mvts": sorted(mvt_text(m) for m in mvts),
                         "meters": meters})
     return {"ok": True, "drivers": drivers, "decoded": decode}
 
@@ -1492,6 +1538,133 @@ def live_log_payload(source: str, limit: int = 300) -> dict:
             stamp, text = line[:19], line[20:]
             rows.append({"time": stamp, "text": text})
     return {"ok": True, "source": source, "available": available, "rows": rows}
+
+
+# ---------------------------------------------------------------------------
+# Log export with identifiers masked (GET /api/log-export)
+# ---------------------------------------------------------------------------
+# A log a user can attach to an issue or a forum post. Meter numbers are the
+# main thing to hide, but not every 8-hex token is one (boot_id, frame_crc32
+# look the same), so only numbers known to be meters are replaced: configured
+# meters, candidates, ids the log itself names and the A-field of every frame
+# it carries. Each meter keeps its own stand-in (99000001, 99000002, ...) so
+# lines of different meters stay apart, and the stand-in also replaces the
+# little-endian form inside frame hex, so frame headers stay consistent.
+
+LOG_EXPORT_SOURCES = ("events", "wmbusmeters", "esp", "esp-events")
+_LOG_ID_NAMED_RE = re.compile(
+    r'(?i)(?:"(?:id|meter_id|meter)"\s*:\s*"|\bid[=:]\s*|meter[ _]id[=:]?\s*|\bmeter\s+)'
+    r'(?P<id>[0-9A-F]{8})(?![0-9A-F])')
+_LOG_FRAME_RE = re.compile(r'(?<![0-9A-Fa-f])[0-9A-Fa-f]{24,}(?![0-9A-Fa-f])')
+_LOG_KEY_RE = re.compile(r'(?i)(\bkey\b["\']?\s*[:=]\s*["\']?)[0-9A-F]{32}(?![0-9A-F])')
+_LOG_IP_RE = re.compile(r'(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])')
+_LOG_MAC_RE = re.compile(r'(?i)(?<![0-9a-f:])(?:[0-9a-f]{2}:){5}[0-9a-f]{2}(?![0-9a-f:])')
+_LOG_NETWORK_RE = re.compile(
+    r"(?i)\b(?P<label>b?ssid|username|user|password|broker|client[ _]id)"
+    r"(?P<separator>\s*[:=]\s*)(?P<value>'[^']*'|\"[^\"]*\"|\S+)")
+
+
+def _log_export_lines(source: str) -> list[str]:
+    """The log as plain text lines, oldest first."""
+    if source in ("esp", "wmbusmeters"):
+        rows = live_log_payload(source, 1000)["rows"]
+        if source == "esp":
+            return [f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(r['epoch']))} "
+                    f"{r['node']} [{r['level']}][{r['tag']}] {r['message']}" for r in rows]
+        return [f"{r['time']} {r['text']}" for r in rows]
+    if source == "esp-events":
+        rows = read_tsv(STATUS_ESP_EVENTS_FILE, ["epoch", "evtype", "topic", "payload"])
+        out = []
+        for r in rows:
+            try:
+                stamp = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(int(r["epoch"])))
+            except (TypeError, ValueError):
+                stamp = r["epoch"]
+            out.append(f"{stamp}\t{r['evtype']}\t{r['topic']}\t{r['payload']}")
+        return out
+    return [f"{r['time']}\t{r['level']}\t{r['message']}"
+            for r in read_tsv(EVENTS_TSV, ["time", "level", "message"])]
+
+
+def _log_frame_meter_id(hex_value: str) -> str:
+    """Meter number from a frame as logs print it: any letter case, with or
+    without CRCs, possibly cut. meter_id_from_raw_hex wants the exact length,
+    so here a frame is recognised by a known C-field and a three-letter
+    manufacturer code instead."""
+    h = hex_value.upper()
+    if len(h) < 24:
+        return ""
+    if int(h[2:4], 16) not in (0x06, 0x08, 0x44, 0x46, 0x47, 0x53, 0x73, 0x5B, 0x7B):
+        return ""
+    mfr = int(h[6:8] + h[4:6], 16)
+    if not all(1 <= (mfr >> shift) & 0x1F <= 26 for shift in (10, 5, 0)):
+        return ""
+    return h[14:16] + h[12:14] + h[10:12] + h[8:10]
+
+
+def _log_known_meter_ids(text: str) -> list[str]:
+    """Meter numbers in the order they first matter: configured meters and
+    candidates, then ids the text names, then frame A-fields."""
+    ids: list[str] = []
+
+    def add(value: object) -> None:
+        mid = normalize_meter_id(value)
+        if len(mid) == 8 and mid not in ids:
+            ids.append(mid)
+
+    for meter in read_options().get("meters") or []:
+        if isinstance(meter, dict):
+            add(meter.get("meter_id") or meter.get("id"))
+    for row in read_tsv(CANDIDATES_TSV, ["id"]):
+        add(row.get("id"))
+    for match in _LOG_ID_NAMED_RE.finditer(text):
+        add(match.group("id"))
+    for match in _LOG_FRAME_RE.finditer(text):
+        add(_log_frame_meter_id(match.group(0)))
+    return ids
+
+
+def anonymize_log_text(text: str) -> tuple[str, int]:
+    """Mask meter numbers, keys, labelled serials and network details.
+
+    Returns the text and the number of meters replaced. Best effort, like the
+    report: the user is told to read the file before sharing it."""
+    # Only the meters that appear in this log get a stand-in and are counted:
+    # the known list also holds configured meters and candidates the log may
+    # never mention.
+    lowered = text.lower()
+    ids = [mid for mid in _log_known_meter_ids(text)
+           if mid.lower() in lowered or _id_le_hex(mid) in lowered]
+    out = text
+    for index, mid in enumerate(ids, start=1):
+        stand_in = f"99{index:06d}"
+        for form, repl in ((mid, stand_in), (_id_le_hex(mid), _id_le_hex(stand_in))):
+            # As printed and little-endian inside frame hex, any letter case
+            # (the same matching as the report's anonymisation).
+            out = re.sub(re.escape(form), repl, out, flags=re.IGNORECASE)
+    out = _LOG_KEY_RE.sub(lambda m: f"{m.group(1)}{ANON_FIELD_VALUE}", out)
+    out = _ANON_REPORT_FIELD_RE.sub(
+        lambda m: f"{m.group('label')}{m.group('separator')}{ANON_FIELD_VALUE}", out)
+    out = _LOG_NETWORK_RE.sub(
+        lambda m: f"{m.group('label')}{m.group('separator')}{ANON_FIELD_VALUE}", out)
+    out = _LOG_MAC_RE.sub("xx:xx:xx:xx:xx:xx", out)
+    out = _LOG_IP_RE.sub("x.x.x.x", out)
+    return out, len(ids)
+
+
+def log_export_text(source: str, anonymize: bool = True) -> str:
+    """GET /api/log-export: one log as a text file, masked by default."""
+    body = "\n".join(_log_export_lines(source))
+    count = 0
+    if anonymize:
+        body, count = anonymize_log_text(body)
+    head = [f"# wMBus MQTT Bridge {ADDON_VERSION} - log: {source} - "
+            f"exported {time.strftime('%Y-%m-%d %H:%M:%S')}"]
+    if anonymize:
+        head.append(f"# Anonymised: {count} meter number(s) replaced by 99000001, 99000002, ... "
+                    "(also inside frame hex); keys, serial numbers, IP/MAC addresses and "
+                    "network names masked. Best effort: read the file before you share it.")
+    return "\n".join(head) + "\n\n" + body + ("\n" if body else "")
 
 
 # Explicit allow-list: additions to the internal history do not silently widen
@@ -5368,7 +5541,7 @@ class Handler(BaseHTTPRequestHandler):
             '/api/preview-candidate', '/api/cancel-preview',
             '/api/ignore', '/api/unignore', '/api/factory-reset',
             '/api/compare-driver', '/api/save-config', '/api/driver-fields',
-            '/api/esp-rx', '/api/live-log',
+            '/api/esp-rx', '/api/live-log', '/api/log-export',
             '/api/mbus', '/api/mbus/device', '/api/mbus/meters', '/api/mbus/probe',
             '/api/mbus/meter-fields',
             '/api/mbus/console', '/api/mbus/scan', '/api/mbus/poll-one',
@@ -5856,6 +6029,23 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 limit = 300
             self._send_json(200, live_log_payload(source, limit))
+            return
+        if path.endswith('/api/log-export'):
+            source = (params.get('source') or [''])[0].strip().lower()
+            if source not in LOG_EXPORT_SOURCES:
+                self._send_json(400, {"ok": False, "message": "source must be one of: " + ", ".join(LOG_EXPORT_SOURCES)})
+                return
+            anonymize = (params.get('anonymize') or ['1'])[0].strip() != '0'
+            body = log_export_text(source, anonymize).encode("utf-8")
+            stamp = time.strftime('%Y%m%d-%H%M%S')
+            suffix = "-anon" if anonymize else ""
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Disposition", f'attachment; filename="wmbus-log-{source}-{stamp}{suffix}.txt"')
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
             return
         if path.endswith('/api/candidate-report'):
             meter_id = (params.get('meter_id') or [''])[0].strip()

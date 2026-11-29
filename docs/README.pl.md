@@ -149,7 +149,7 @@ Dostępny w **5 językach** (EN/PL/DE/CS/SK) — przełącznik w prawym górnym 
 | **PANEL** | Dashboard: przepływ na żywo od każdej płytki ESP (własny kolor, antena, grubość linii = ramki/min) przez MQTT i wmbusmeters do HA (kliknięcie węzła pokazuje szczegóły) oraz kafelek każdego licznika; najechanie na licznik podświetla płytki, które go słyszą. Każda płytka pokazuje też pasmo, którego słucha (T1, C1, T1+C1, S1). Cztery kropki przy nazwie płytki to jej kontrolki (zakładka Płytki). |
 | **LICZNIKI** | Twoje skonfigurowane liczniki: wartość, ostatni telegram, **ODBIÓR**. |
 | **ODBIERANE / SZUKAJ** | Wykryci kandydaci + skonfigurowane w eterze; tu dodajesz/usuwasz liczniki i filtrujesz pokazane wartości. |
-| **LOGI / LOGI ESP** | Zdarzenia runtime i diagnostyka odbiorników ESP. |
+| **LOGI / LOGI ESP** | Zdarzenia runtime i diagnostyka odbiorników ESP. **Eksport (zanonimizowany)** w nagłówku każdej sekcji pobiera ten log z numerami liczników zamienionymi na 99000001, 99000002, … (także w hex ramek) oraz z zamazanymi kluczami, numerami seryjnymi, adresami IP/MAC i nazwami sieci; przeczytaj go przed udostępnieniem. |
 | **ETER** | Jak gęsty jest eter wokół płytek wobec tej samej godziny we wcześniejsze dni tego samego typu. |
 | **USTAWIENIA / O PROJEKCIE** | Aktywna konfiguracja, info. |
 

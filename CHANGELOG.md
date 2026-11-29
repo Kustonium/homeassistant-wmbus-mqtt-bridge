@@ -1,3 +1,13 @@
+## 1.6.29
+
+### Added
+- export logs with meter numbers and identifiers masked (17c7125)
+
+### Fixed
+- log export counts only the meters the log contains (78f3f03)
+- read every detect form wmbusmeters accepts (9f9e889)
+- meter rhythm from its receptions of the last hour or day (75332a7)
+
 ## 1.6.28
 
 ### Added

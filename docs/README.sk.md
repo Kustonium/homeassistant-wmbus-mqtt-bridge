@@ -147,7 +147,7 @@ Dostupné v **5 jazykoch** (EN/PL/DE/CS/SK) — prepínač vpravo hore.
 | **PANEL** | Dashboard: živý tok z každej dosky ESP (vlastná farba, anténa, hrúbka čiary = rámce/min) cez MQTT a wmbusmeters do HA (kliknutím na uzol podrobnosti) a dlaždica každého merača; prejdenie na merač zvýrazní dosky, ktoré ho počujú. Každá doska ukazuje aj pásmo, ktoré počúva (T1, C1, T1+C1, S1). Štyri bodky pri názve dosky sú jej kontrolky (záložka Dosky). |
 | **MERAČE** | Tvoje nakonfigurované merače: hodnota, posledný telegram, **PRÍJEM**. |
 | **PRÍJEM / HĽADANIE** | Detegovaní kandidáti + nakonfigurované „v éteri"; tu pridáš/odoberieš merače a filtruješ zobrazené hodnoty. |
-| **LOGY / ESP LOGY** | Runtime udalosti a diagnostika ESP prijímačov. |
+| **LOGY / ESP LOGY** | Runtime udalosti a diagnostika ESP prijímačov. **Export (anonymizovaný)** v hlavičke každej sekcie stiahne tento log s číslami meračov nahradenými 99000001, 99000002, … (aj v hex rámcov) a so zakrytými kľúčmi, sériovými číslami, adresami IP/MAC a názvami sietí; pred zdieľaním si ho prečítaj. |
 | **NASTAVENIA / O PROJEKTE** | Aktívna konfigurácia, info. |
 
 ### Stĺpec PRÍJEM (čo znamenajú odznaky)
