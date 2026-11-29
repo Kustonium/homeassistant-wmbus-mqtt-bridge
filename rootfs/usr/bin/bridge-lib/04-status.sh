@@ -65,7 +65,8 @@ status_seen_stats() {
       if (prev > 0 && ts - prev >= 0 && ts - prev < 2) next
       count++
       if (ts >= now - 900) seen15++
-      if (ts >= now - 3600) seen60++
+      if (ts >= now - 3600) { seen60++; if (!f60) f60 = ts; l60 = ts }
+      if (ts >= now - 86400) { n24++; if (!f24) f24 = ts; l24 = ts }
       if (prev > 0 && ts >= prev) {
         sum += ts - prev
         intervals++
@@ -73,7 +74,15 @@ status_seen_stats() {
       prev = ts
     }
     END {
-      if (intervals > 0) {
+      # The meter rhythm comes from its receptions of the last hour, or of the
+      # last day for a meter that sends less often, so an old silence (add-on
+      # stopped, meter not decoding for a while) no longer inflates it. Only a
+      # meter with fewer than three receptions in a day keeps the plain average.
+      if (seen60 >= 3 && l60 > f60) {
+        avg = int((l60 - f60) / (seen60 - 1) + 0.5)
+      } else if (n24 >= 3 && l24 > f24) {
+        avg = int((l24 - f24) / (n24 - 1) + 0.5)
+      } else if (intervals > 0) {
         avg = int((sum / intervals) + 0.5)
       } else {
         avg = 0

@@ -148,7 +148,7 @@ Verfügbar in **5 Sprachen** (EN/PL/DE/CS/SK) — Umschalter oben rechts.
 | **PANEL** | Dashboard: Live-Fluss von jeder ESP-Platine (eigene Farbe, Antenne, Linienbreite = Frames/min) über MQTT und wmbusmeters zu HA (Knoten anklicken für Details) und eine Kachel je Zähler; Zeigen auf einen Zähler hebt die Platinen hervor, die ihn hören. Jede Platine zeigt auch das Band, das sie hört (T1, C1, T1+C1, S1). Die vier Punkte neben dem Platinennamen sind ihre Kontrollleuchten (Tab Platinen). |
 | **ZÄHLER** | Deine konfigurierten Zähler: Wert, letztes Telegramm, **EMPFANG**. |
 | **EMPFANG / SUCHE** | Erkannte Kandidaten + konfigurierte „on air"; hier Zähler hinzufügen/entfernen und angezeigte Werte filtern. |
-| **LOGS / ESP-LOGS** | Runtime-Ereignisse und ESP-Empfänger-Diagnose. |
+| **LOGS / ESP-LOGS** | Runtime-Ereignisse und ESP-Empfänger-Diagnose. **Export (anonymisiert)** im Kopf jedes Abschnitts lädt dieses Log herunter: Zählernummern durch 99000001, 99000002, … ersetzt (auch im Frame-Hex), Schlüssel, Seriennummern, IP-/MAC-Adressen und Netzwerknamen unkenntlich; vor dem Teilen bitte durchlesen. |
 | **EINSTELLUNGEN / ÜBER** | Aktive Konfiguration, Info. |
 
 ### Die Spalte EMPFANG (was die Badges bedeuten)

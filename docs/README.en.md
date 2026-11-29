@@ -147,7 +147,7 @@ Available in **5 languages** (EN/PL/DE/CS/SK) — switcher in the top-right corn
 | **PANEL** | Dashboard: a live flow from every ESP board (own colour, antenna, line width = frames/min) through MQTT and wmbusmeters to HA (click a node for details), and a tile per meter; hovering a meter highlights the boards that hear it. Each board node also shows the band it listens to (T1, C1, T1+C1, S1). The four dots next to a board's name are its status lights (Boards tab). |
 | **METERS** | Your configured meters: value, last telegram, **RECEPTION**. |
 | **RECEIVING / SEARCH** | Detected candidates + configured-on-air; add/remove meters and filter displayed values here. |
-| **LOGS / ESP LOGS** | Runtime events and ESP receiver diagnostics. |
+| **LOGS / ESP LOGS** | Runtime events and ESP receiver diagnostics. **Export (anonymised)** in each section head downloads that log with meter numbers replaced by 99000001, 99000002, … (also inside frame hex) and keys, serial numbers, IP/MAC addresses and network names masked; read it before you share it. |
 | **RADIO** | How busy the air around your boards is against the same hour on earlier days of the same kind. |
 | **SETTINGS / ABOUT** | Active configuration, info. |
 

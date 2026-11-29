@@ -1463,6 +1463,7 @@ def seen_stats(path: str, meter: str) -> Tuple[int, int, int, int]:
     count = seen15 = seen60 = intervals = 0
     total = 0
     prev = 0
+    f60 = l60 = f24 = l24 = n24 = 0
     for line in _read_lines(path)[-SEEN_KEEP:]:
         f = line.split(b"\t")
         if f[0] != k:
@@ -1477,11 +1478,24 @@ def seen_stats(path: str, meter: str) -> Tuple[int, int, int, int]:
             seen15 += 1
         if ts >= ts_now - 3600:
             seen60 += 1
+            f60 = f60 or ts
+            l60 = ts
+        if ts >= ts_now - 86400:
+            n24 += 1
+            f24 = f24 or ts
+            l24 = ts
         if prev > 0 and ts >= prev:
             total += ts - prev
             intervals += 1
         prev = ts
-    avg = int(total / intervals + 0.5) if intervals else 0
+    # Rhythm from the last hour, or the last day for a slower meter, so an old
+    # silence does not inflate it (same rule as status_seen_stats).
+    if seen60 >= 3 and l60 > f60:
+        avg = int((l60 - f60) / (seen60 - 1) + 0.5)
+    elif n24 >= 3 and l24 > f24:
+        avg = int((l24 - f24) / (n24 - 1) + 0.5)
+    else:
+        avg = int(total / intervals + 0.5) if intervals else 0
     return count, avg, seen15, seen60
 
 
