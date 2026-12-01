@@ -2,22 +2,43 @@
   const app = document.getElementById("app");
 
   const navItems = [
-    ["dashboard", "nav_dashboard", "DB"],
-    ["meters", "nav_meters", "MT"],
-    ["discover", "nav_discover", "RX"],
+    ["dashboard", "nav_dashboard", "dashboard"],
+    ["meters", "nav_meters", "meters"],
+    ["discover", "nav_discover", "discover"],
     // Legacy SEARCH mode hidden from nav — its main use-case (find your meter
     // by matching expected m³) is now covered by the Discover page's
     // "Filter by value" input + always-on parallel LISTEN. searchPage()
     // function and backend search-control endpoint remain available via
     // direct URL hash (#search) for advanced users who set it up before.
-    // ["search", "nav_search", "SR"],
-    ["logs", "nav_logs", "LG"],
-    ["esp-logs", "nav_esp_logs", "EL"],
-    ["radio-env", "nav_radio_env", "RE"],
-    ["diagnostics", "nav_diagnostics", "DG"],
-    ["settings", "nav_settings", "ST"],
-    ["about", "nav_about", "AB"],
+    // ["search", "nav_search", "discover"],
+    ["logs", "nav_logs", "logs"],
+    ["esp-logs", "nav_esp_logs", "esp-logs"],
+    ["radio-env", "nav_radio_env", "radio-env"],
+    ["diagnostics", "nav_diagnostics", "diagnostics"],
+    ["settings", "nav_settings", "settings"],
+    ["about", "nav_about", "about"],
   ];
+
+  // Menu icons: own outline paths on a 24x24 grid, drawn with currentColor so
+  // they follow the colour of the menu entry. Keys match the third navItems field.
+  const NAV_ICONS = {
+    dashboard: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
+    meters: '<path d="M4.5 17a7.5 7.5 0 1 1 15 0"/><path d="M12 17l3.5-4.5"/><path d="M4 20.5h16"/>',
+    discover: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>',
+    mbus: '<path d="M9 3v4M15 3v4"/><path d="M6 7h12v4a6 6 0 0 1-12 0z"/><path d="M12 17v4"/>',
+    logs: '<path d="M5 6h14M5 10h14M5 14h14M5 18h9"/>',
+    "esp-logs": '<rect x="5" y="6" width="14" height="12" rx="1.5"/><path d="M8.5 10h7M8.5 14h5"/><path d="M2.5 9.5H5M2.5 14.5H5M19 9.5h2.5M19 14.5h2.5"/>',
+    "radio-env": '<circle cx="12" cy="12" r="1.5"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13"/>',
+    diagnostics: '<rect x="6" y="6" width="12" height="12" rx="1.5"/><rect x="10" y="10" width="4" height="4"/><path d="M9.5 3v3M14.5 3v3M9.5 18v3M14.5 18v3M3 9.5h3M3 14.5h3M18 9.5h3M18 14.5h3"/>',
+    drivers: '<path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/>',
+    settings: '<path d="M18.6 9.6 L21.3 10.2 L21.3 13.8 L18.6 14.4 L18.3 15.0 L19.9 17.3 L17.3 19.9 L15.0 18.3 L14.4 18.6 L13.8 21.3 L10.2 21.3 L9.6 18.6 L9.0 18.3 L6.7 19.9 L4.1 17.3 L5.7 15.0 L5.4 14.4 L2.7 13.8 L2.7 10.2 L5.4 9.6 L5.7 9.0 L4.1 6.7 L6.7 4.1 L9.0 5.7 L9.6 5.4 L10.2 2.7 L13.8 2.7 L14.4 5.4 L15.0 5.7 L17.3 4.1 L19.9 6.7 L18.3 9.0Z" stroke-linejoin="round"/><circle cx="12" cy="12" r="3"/>',
+    about: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
+  };
+
+  function navIcon(key) {
+    const body = NAV_ICONS[key] || "";
+    return `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
+  }
 
   // Wired M-Bus is behind two independent gates: this one only shows the tab,
   // the switch inside it actually starts the engine. Users without a bus see
@@ -46,8 +67,8 @@
     if (!mbus && !drivers) return navItems;
     const out = [];
     for (const item of navItems) {
-      if (mbus && item[0] === "logs") out.push(["mbus", "nav_mbus", "MB"]);
-      if (drivers && item[0] === "settings") out.push(["drivers", "nav_drivers", "XD"]);
+      if (mbus && item[0] === "logs") out.push(["mbus", "nav_mbus", "mbus"]);
+      if (drivers && item[0] === "settings") out.push(["drivers", "nav_drivers", "drivers"]);
       out.push(item);
     }
     return out;
@@ -102,6 +123,45 @@
   function saveCandidateSort(v) {
     try { window.localStorage.setItem(LS_CAND_SORT_KEY, JSON.stringify(v)); } catch (_) {}
   }
+
+  // Skins: dark (default), light, auto (follows the system) and contrast. The
+  // choice is kept per browser; index.html applies it before the first paint
+  // and this code keeps it in sync afterwards. Only light and contrast have a
+  // block in app.css, auto resolves to light or to the default dark one.
+  const LS_THEME_KEY = "wmbus-webui-theme";
+  const THEME_MODES = ["dark", "light", "auto", "contrast"];
+  function loadThemeMode() {
+    try {
+      const v = window.localStorage.getItem(LS_THEME_KEY);
+      if (THEME_MODES.includes(v)) return v;
+    } catch (_) {}
+    return "dark";
+  }
+  function systemPrefersLight() {
+    try { return window.matchMedia("(prefers-color-scheme: light)").matches; } catch (_) { return false; }
+  }
+  function applyTheme(mode) {
+    const theme = mode === "auto" ? (systemPrefersLight() ? "light" : "dark") : mode;
+    document.documentElement.setAttribute("data-theme", theme === "light" || theme === "contrast" ? theme : "dark");
+  }
+  function setThemeMode(mode) {
+    if (!THEME_MODES.includes(mode)) mode = "dark";
+    try { window.localStorage.setItem(LS_THEME_KEY, mode); } catch (_) {}
+    applyTheme(mode);
+    render();
+  }
+  window.__setTheme = setThemeMode;
+  try {
+    const themeQuery = window.matchMedia("(prefers-color-scheme: light)");
+    const onSystemTheme = () => {
+      if (loadThemeMode() !== "auto") return;
+      applyTheme("auto");
+      render();
+    };
+    if (themeQuery.addEventListener) themeQuery.addEventListener("change", onSystemTheme);
+    else if (themeQuery.addListener) themeQuery.addListener(onSystemTheme);
+  } catch (_) {}
+  applyTheme(loadThemeMode());
 
   const state = {
     route: currentRoute(),
@@ -353,11 +413,11 @@
 
   // Returns {icon, color, bg, mc}.
   // Emoji like 💧 ignore CSS color — warm_water vs water is distinguished
-  // by the background circle colour (#3b2010 orange vs #0f2a3b blue).
+  // by the background circle colour (orange vs blue).
   function mediaIcon(typeOrMedia, driver) {
     const mc = mediaClass(typeOrMedia, driver);
     const icon  = {electricity:"⚡", heat:"🔥", warm_water:"🚱", water:"🚰", other:"·"}[mc] || "·";
-    const color = {electricity:"#60b4f0", heat:"#f07840", warm_water:"#f09040", water:"#40c0e0", other:"var(--muted)"}[mc] || "var(--muted)";
+    const color = {electricity:"var(--medium-electricity)", heat:"var(--medium-heat)", warm_water:"var(--medium-warm-water)", water:"var(--medium-water)", other:"var(--muted)"}[mc] || "var(--muted)";
     return {icon, color, mc};
   }
 
@@ -381,7 +441,7 @@
     const chips = filters.map(([key, label]) =>
       `<span class="filter${key === active ? " active" : ""}" data-action="media-filter" data-filter="${key}" style="cursor:pointer;">${escapeHtml(label)}</span>`
     ).join("");
-    return `<div class="filters"><span style="color:#9eafba;font-size:12px;">${escapeHtml(t("show", "Show:"))}</span> ${chips}</div>`;
+    return `<div class="filters"><span style="color:var(--text-soft);font-size:12px;">${escapeHtml(t("show", "Show:"))}</span> ${chips}</div>`;
   }
 
   // Filter array rows by current mediaFilter; typeField is the row property
@@ -479,18 +539,18 @@
     const totalValue = row?.value && row.value !== "-" ? formatFlowValue(row.value) : "";
     const totalLabel = t("webui_total", "total");
     const chips = parts.map((part) => `
-      <span title="${escapeHtml(part.key)}" style="display:inline-flex;align-items:center;gap:3px;padding:2px 5px;border:1px solid #264859;border-radius:4px;background:#0c1820;color:#8fb5c8;">
-        <span style="color:#6f8796;">${escapeHtml(part.label)}</span>
-        <strong style="color:#cfe9f7;font-weight:700;">${escapeHtml(formatFlowValue(part.value))}</strong>
+      <span title="${escapeHtml(part.key)}" style="display:inline-flex;align-items:center;gap:3px;padding:2px 5px;border:1px solid var(--chip-rate-border);border-radius:4px;background:var(--chip-rate-bg);color:var(--chip-rate-text);">
+        <span style="color:var(--chip-rate-label);">${escapeHtml(part.label)}</span>
+        <strong style="color:var(--chip-rate-value);font-weight:700;">${escapeHtml(formatFlowValue(part.value))}</strong>
       </span>
     `).join(`<span style="color:var(--muted);">+</span>`);
     return `
       <div class="mono" style="margin-top:5px;display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:10px;line-height:1.35;">
         ${chips}
         <span style="color:var(--muted);">=</span>
-        <span style="display:inline-flex;align-items:center;gap:3px;padding:2px 5px;border:1px solid #1c6b50;border-radius:4px;background:#082017;color:#4df08d;font-weight:700;">
+        <span style="display:inline-flex;align-items:center;gap:3px;padding:2px 5px;border:1px solid var(--chip-total-border);border-radius:4px;background:var(--chip-total-bg);color:var(--status-ok-strong);font-weight:700;">
           <span>${escapeHtml(totalLabel)}</span>
-          ${totalValue ? `<strong style="color:#d8ffe8;font-weight:700;">${escapeHtml(totalValue)}</strong>` : ""}
+          ${totalValue ? `<strong style="color:var(--chip-total-value);font-weight:700;">${escapeHtml(totalValue)}</strong>` : ""}
         </span>
       </div>
     `;
@@ -503,7 +563,7 @@
     const hasKey = row.has_key === true || String(row.has_key || "") === "true";
     if (!hasKey) return "";
     const bad = !!String(row.key_problem || "");
-    const color = bad ? "#e0596a" : "#4df08d";
+    const color = bad ? "var(--aes-bad)" : "var(--status-ok-strong)";
     const title = bad
       ? t("key_problem_hint", "Fix the AES key via the Driver… button; the pipeline reloads and decoding resumes with the next telegram.")
       : t("aes_lock_ok", "Encrypted meter — AES key configured and working.");
@@ -525,9 +585,9 @@
     const unit = unitFromKey(row.value_key || "");
     const hasValue = !!(row.value && row.value !== "-");
     const valueStr = hasValue ? row.value : "—";
-    const valueColor = hasValue ? "#4df08d" : "#9eafba";
+    const valueColor = hasValue ? "var(--status-ok-strong)" : "var(--text-soft)";
     return `
-      <span style="font-weight:700;color:${valueColor};">${escapeHtml(valueStr)}</span>${unit ? ` <span class="mono" style="color:#9eafba;font-size:11px;">${escapeHtml(unit)}</span>` : ""}
+      <span style="font-weight:700;color:${valueColor};">${escapeHtml(valueStr)}</span>${unit ? ` <span class="mono" style="color:var(--text-soft);font-size:11px;">${escapeHtml(unit)}</span>` : ""}
       ${tariffFlowHtml(row)}
       ${row.value_key ? `<div class="mono" style="font-size:10px;color:var(--muted);">${escapeHtml(row.value_key)}</div>` : ""}
       ${keyProblemPill(String(row.key_problem || ""))}
@@ -537,7 +597,7 @@
   // ── #5 Signal bars + meter health ────────────────────────────────────────
   function signalBars(seen15m) {
     const n = seen15m >= 10 ? 4 : seen15m >= 5 ? 3 : seen15m >= 2 ? 2 : seen15m > 0 ? 1 : 0;
-    const ok = "#4df08d", off = "#2a3a3a";
+    const ok = "var(--status-ok-strong)", off = "var(--signal-off)";
     return `<span style="display:inline-flex;align-items:flex-end;height:16px;gap:1px;">${
       Array.from({length: 4}, (_, i) =>
         `<span style="display:inline-block;width:4px;height:${4 + i * 3}px;background:${i < n ? ok : off};border-radius:1px;"></span>`
@@ -561,9 +621,9 @@
     let iv = Number(avgIntervalS) > 0 ? Number(avgIntervalS) : 300;
     if (iv < 8) iv = 8;  // floor: avoid an absurdly tight threshold
     const ratio = ageS / iv;
-    if (ratio <= 3)  return {label: t("online_label", "online"),   color: "#2de36f"};
-    if (ratio <= 12) return {label: t("rhythm_overdue", "overdue"), color: "#f3c84b"};
-    return {label: t("rhythm_quiet", "quiet"), color: "#7d97a8"};
+    if (ratio <= 3)  return {label: t("online_label", "online"),   color: "var(--status-ok-bright)"};
+    if (ratio <= 12) return {label: t("rhythm_overdue", "overdue"), color: "var(--status-warn-strong)"};
+    return {label: t("rhythm_quiet", "quiet"), color: "var(--status-quiet)"};
   }
 
   // Short, human ESP device label (strip the common esphome/wmbus prefixes that
@@ -578,9 +638,9 @@
   }
 
   function rxPctStyle(p) {
-    return p >= 90 ? "background:#0e3a1e;color:#4df08d"
-         : p >= 50 ? "background:#3a330e;color:#f3c84b"
-         :           "background:#3a0e0e;color:#ff646b";
+    return p >= 90 ? "background:var(--rate-high-bg);color:var(--status-ok-strong)"
+         : p >= 50 ? "background:var(--rate-mid-bg);color:var(--status-warn-strong)"
+         :           "background:var(--rate-low-bg);color:var(--status-bad-strong)";
   }
 
   // ESP reception block shown on the right, next to the reception column. Two
@@ -600,7 +660,7 @@
     const bestPct = Number(row.reception_pct);
     const pill = "display:inline-block;font-size:10px;font-weight:700;padding:2px 6px;border-radius:9px;white-space:nowrap;vertical-align:middle;";
     const flagBadge = flagged
-      ? `<span title="${escapeHtml(t("esp_flagged_meter", "flagged on the ESP"))}" style="${pill}background:#0e4a52;color:#4dd0e1;cursor:help;">📡 ESP</span>`
+      ? `<span title="${escapeHtml(t("esp_flagged_meter", "flagged on the ESP"))}" style="${pill}background:var(--pill-esp-bg);color:var(--accent-cyan);cursor:help;">📡 ESP</span>`
       : "";
     let rxHtml = "";
     if (esps.length) {
@@ -664,7 +724,7 @@
       const expanded = entries.length < 2 || state.expandedReception.has(rowId);
       const shown = expanded ? entries : entries.slice(0, 1);
       const moreChip = entries.length < 2 ? ""
-        : `<span data-action="reception-toggle" data-id="${escapeHtml(rowId)}" title="${escapeHtml(t("reception_toggle_hint", "Show or hide the other boards"))}" style="${pill}background:#1e2a33;color:#9eafba;cursor:pointer;">${expanded ? "▴" : `+${entries.length - 1} ▾`}</span>`;
+        : `<span data-action="reception-toggle" data-id="${escapeHtml(rowId)}" title="${escapeHtml(t("reception_toggle_hint", "Show or hide the other boards"))}" style="${pill}background:var(--pill-more-bg);color:var(--text-soft);cursor:pointer;">${expanded ? "▴" : `+${entries.length - 1} ▾`}</span>`;
       rxHtml = shown.map(([label, v]) => {
         if (v.countSource === "bridge_session" || v.countSource === "esp_rx") {
           const first = v.firstSeen ? new Date(v.firstSeen * 1000).toLocaleString() : "-";
@@ -677,7 +737,7 @@
             : "";
           const title = `${countLabel}: ${v.count}\n${t("first_received", "first received")}: ${first}\n${t("last_received", "last received")}: ${last}${continuity}`;
           const body = bandSegs(v) || `${boardListen(v)} · ${fmtTel(v.count)}${boardRssi(v)}`;
-          return `<span title="${escapeHtml(title)}" style="${pill}background:#12354a;color:#65c7f2;cursor:help;">📶 ${escapeHtml(label)}${body}</span>`;
+          return `<span title="${escapeHtml(title)}" style="${pill}background:var(--pill-rssi-bg);color:var(--pill-rssi-text);cursor:help;">📶 ${escapeHtml(label)}${body}</span>`;
         }
         const pctBody = bandSegs(v) ? ` ${v.pct}%${bandSegs(v)}`
           : `${boardListen(v)} ${v.pct}%${v.count > 0 ? ` · ${fmtTel(v.count)}` : ""}${boardRssi(v)}`;
@@ -707,14 +767,14 @@
       bandHtml = `<div style="display:flex;flex-wrap:wrap;gap:4px;">${bands.map((b) => {
         const name = String(b.band).toUpperCase();
         const count = Number(b.count) || 0;
-        return `<span title="${escapeHtml(`${bandTitle}: ${name} · ${count}`)}" style="${pill}background:#2b3550;color:#9fb4e6;cursor:help;">📻 ${escapeHtml(name)}${bands.length > 1 ? ` · ${fmtCount(count)}` : ""}</span>`;
+        return `<span title="${escapeHtml(`${bandTitle}: ${name} · ${count}`)}" style="${pill}background:var(--pill-band-bg);color:var(--pill-band-text);cursor:help;">📻 ${escapeHtml(name)}${bands.length > 1 ? ` · ${fmtCount(count)}` : ""}</span>`;
       }).join("")}</div>`;
     } else if (band === "T1" || band === "C1" || band === "S1") {
       const approx = row.band_source === "listen_mode";
       const bandTitle = approx
         ? t("band_from_listen_mode", "band inferred from the receiving ESP's listen_mode, not read from the telegram")
         : t("band_exact", "link mode the ESP decoded this meter's telegram with");
-      bandHtml = `<span title="${escapeHtml(bandTitle)}" style="${pill}background:#2b3550;color:#9fb4e6;cursor:help;">📻 ${escapeHtml(band)}${approx ? "?" : ""}</span>`;
+      bandHtml = `<span title="${escapeHtml(bandTitle)}" style="${pill}background:var(--pill-band-bg);color:var(--pill-band-text);cursor:help;">📻 ${escapeHtml(band)}${approx ? "?" : ""}</span>`;
     }
     // The signal is shown on each board's pill (boardRssi), not as a separate
     // badge: one value from one board said less than the per-board list.
@@ -729,7 +789,7 @@
   // The 15m / 60m columns are counts of received telegrams, not a forecast;
   // the hover text says so (users read them as an estimate).
   function seenWindowHint(minutes) {
-    return ` <span style="cursor:help;color:var(--muted);" title="${escapeHtml(t("seen_window_hint", "Telegrams received from this meter in the last {n} minutes (counted, not estimated).", {n: minutes}))}">ⓘ</span>`;
+    return `<span style="cursor:help;color:var(--text-soft);margin-left:8px;" title="${escapeHtml(t("seen_window_hint", "Telegrams received from this meter in the last {n} minutes (counted, not estimated).", {n: minutes}))}">ⓘ</span>`;
   }
 
   function receptionLegendInfo() {
@@ -744,7 +804,7 @@
       t("legend_pct_colors", "% colour: green ≥90 · amber ≥50 · red <50"),
       t("legend_empty_hint", "Empty here = this meter has no ESP diagnostic data (diagnostic_mode off or not highlighted)."),
     ];
-    return `<span style="cursor:help;color:#5a7180;font-weight:400;margin-left:4px;" title="${escapeHtml(lines.join("\n"))}">ⓘ</span>`;
+    return `<span style="cursor:help;color:var(--text-faint);font-weight:400;margin-left:4px;" title="${escapeHtml(lines.join("\n"))}">ⓘ</span>`;
   }
 
   // ── #1 Encryption badge (shared by candidateTable + pendingMetersSection) ─
@@ -843,7 +903,7 @@
   function reportedIdNote(row) {
     const rep = String((row && row.reported_id) || "").trim();
     if (!rep) return "";
-    return `<div style="font-size:10px;color:#8ea4b1;margin-top:2px;">${escapeHtml(t("reported_id_note", "meter no. {id}", {id: rep}))}</div>`;
+    return `<div style="font-size:10px;color:var(--text-subtle);margin-top:2px;">${escapeHtml(t("reported_id_note", "meter no. {id}", {id: rep}))}</div>`;
   }
 
   function pendingMeters() {
@@ -902,16 +962,16 @@
       ? t("pending_preview_confirmed", "Added to configuration — waiting for first official reading")
       : t("pending_waiting_first_official", "Waiting for first telegram");
     const previewCell = previewVal
-      ? `<span style="font-weight:700;color:#4df08d;">${escapeHtml(previewVal)}</span>${previewUnit ? ` <span class="mono" style="color:#9eafba;font-size:11px;">${escapeHtml(previewUnit)}</span>` : ""}<div style="font-size:10px;color:#8ea4b1;">${escapeHtml(t("cached_preview_value", "Cached preview value"))}</div>${previewKey ? `<div class="mono" style="font-size:10px;color:var(--muted);">${escapeHtml(previewKey)}</div>` : ""}`
+      ? `<span style="font-weight:700;color:var(--status-ok-strong);">${escapeHtml(previewVal)}</span>${previewUnit ? ` <span class="mono" style="color:var(--text-soft);font-size:11px;">${escapeHtml(previewUnit)}</span>` : ""}<div style="font-size:10px;color:var(--text-subtle);">${escapeHtml(t("cached_preview_value", "Cached preview value"))}</div>${previewKey ? `<div class="mono" style="font-size:10px;color:var(--muted);">${escapeHtml(previewKey)}</div>` : ""}`
       : previewState === "decoded_without_numeric_value"
-        ? `<span style="font-size:11px;color:#9eafba;">${escapeHtml(t("preview_no_value", "no value in telegram"))}</span><div style="font-size:10px;color:#8ea4b1;">${escapeHtml(t("cached_preview_value", "Cached preview value"))}</div>`
+        ? `<span style="font-size:11px;color:var(--text-soft);">${escapeHtml(t("preview_no_value", "no value in telegram"))}</span><div style="font-size:10px;color:var(--text-subtle);">${escapeHtml(t("cached_preview_value", "Cached preview value"))}</div>`
         : `<span style="color:var(--muted);">—</span>`;
 
     return `
       <tr>
-        <td><strong>${escapeHtml(mid)}</strong>${reportedIdNote(row)}<div style="font-size:10px;color:#8ea4b1;margin-top:2px;">${escapeHtml(stateText)}</div></td>
-        <td style="color:#9eafba;font-size:12px;">${escapeHtml(driver)}</td>
-        <td>${mfrCompact ? `<span style="font-size:12px;color:#9eafba;" title="${escapeHtml(mfrRaw)}">${escapeHtml(mfrCompact)}</span>` : `<span style="color:var(--muted);">—</span>`}</td>
+        <td><strong>${escapeHtml(mid)}</strong>${reportedIdNote(row)}<div style="font-size:10px;color:var(--text-subtle);margin-top:2px;">${escapeHtml(stateText)}</div></td>
+        <td style="color:var(--text-soft);font-size:12px;">${escapeHtml(driver)}</td>
+        <td>${mfrCompact ? `<span style="font-size:12px;color:var(--text-soft);" title="${escapeHtml(mfrRaw)}">${escapeHtml(mfrCompact)}</span>` : `<span style="color:var(--muted);">—</span>`}</td>
         <td>${encBadge(effectiveEnc, note)}</td>
         <td>${previewCell}</td>
         <td>${fmtTime(row.last_seen)}</td>
@@ -956,9 +1016,9 @@
       <div class="notice warn" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
         <div>
           <strong>${escapeHtml(title)}</strong>
-          <div style="font-size:11px;color:#b0a060;margin-top:3px;">${escapeHtml(detail)}</div>
+          <div style="font-size:11px;color:var(--text-hint-warm);margin-top:3px;">${escapeHtml(detail)}</div>
         </div>
-        ${needsRestart ? `<button class="btn warn" data-action="restart" style="white-space:nowrap;flex-shrink:0;">${escapeHtml(t("restart_addon", "Restart add-on"))}</button>` : ""}
+        ${needsRestart ? `<button class="btn danger-outline" data-action="restart" style="white-space:nowrap;flex-shrink:0;">${escapeHtml(t("restart_addon", "Restart add-on"))}</button>` : ""}
       </div>
     `;
   }
@@ -1206,9 +1266,9 @@
   function navHtml(mobile = false) {
     const cls = mobile ? "mobile-nav" : "nav";
     return `<nav class="${cls}">${visibleNavItems()
-      .map(([id, key, mark]) => {
+      .map(([id, key, iconKey]) => {
         const active = id === state.route ? " active" : "";
-        const icon = mobile ? "" : `<span class="nav-ico">${mark}</span>`;
+        const icon = mobile ? "" : `<span class="nav-ico">${navIcon(iconKey)}</span>`;
         return `<a class="${active}" href="#/${id}">${icon}<span>${escapeHtml(t(key, id))}</span></a>`;
       })
       .join("")}</nav>`;
@@ -1313,16 +1373,16 @@
             </div>
           </header>
           <div class="content">
-            ${runError ? `<div style="margin:0 0 12px;padding:10px 14px;border:1px solid #7a2e2e;background:#2a0f0f;color:#f08c8c;border-radius:6px;font-size:13px;">⛔ <strong>${escapeHtml(t("run_err_title", "The bridge cannot start"))}:</strong> ${escapeHtml(runErrorMsg)}</div>` : ""}
+            ${runError ? `<div style="margin:0 0 12px;padding:10px 14px;border:1px solid var(--banner-error-border);background:var(--banner-error-bg);color:var(--banner-error-text);border-radius:6px;font-size:13px;">⛔ <strong>${escapeHtml(t("run_err_title", "The bridge cannot start"))}:</strong> ${escapeHtml(runErrorMsg)}</div>` : ""}
             ${brokerError ? (brokerError.code === "auth_rejected"
-              ? `<div style="margin:0 0 12px;padding:10px 14px;border:1px solid #7a2e2e;background:#2a0f0f;color:#f08c8c;border-radius:6px;font-size:13px;">⛔ <strong>${escapeHtml(t("broker_err_title", "Broker connection problem"))}:</strong> ${escapeHtml(brokerErrorMsg)}</div>`
-              : `<div style="margin:0 0 12px;padding:10px 14px;border:1px solid #6b4a1e;background:#241a0c;color:#f3c84b;border-radius:6px;font-size:13px;">⚠ <strong>${escapeHtml(t("broker_err_title", "Broker connection problem"))}:</strong> ${escapeHtml(brokerErrorMsg)}</div>`) : ""}
-            ${bridgeStale && !runError ? `<div style="margin:0 0 12px;padding:10px 14px;border:1px solid #6b4a1e;background:#241a0c;color:#f3c84b;border-radius:6px;font-size:13px;">⚠ ${escapeHtml(t("bridge_stale_banner", "Stale data — the bridge is not updating (waiting for the broker or restarting)."))}</div>` : ""}
+              ? `<div style="margin:0 0 12px;padding:10px 14px;border:1px solid var(--banner-error-border);background:var(--banner-error-bg);color:var(--banner-error-text);border-radius:6px;font-size:13px;">⛔ <strong>${escapeHtml(t("broker_err_title", "Broker connection problem"))}:</strong> ${escapeHtml(brokerErrorMsg)}</div>`
+              : `<div style="margin:0 0 12px;padding:10px 14px;border:1px solid var(--status-warn-dark-edge);background:var(--banner-warn-bg);color:var(--status-warn-strong);border-radius:6px;font-size:13px;">⚠ <strong>${escapeHtml(t("broker_err_title", "Broker connection problem"))}:</strong> ${escapeHtml(brokerErrorMsg)}</div>`) : ""}
+            ${bridgeStale && !runError ? `<div style="margin:0 0 12px;padding:10px 14px;border:1px solid var(--status-warn-dark-edge);background:var(--banner-warn-bg);color:var(--status-warn-strong);border-radius:6px;font-size:13px;">⚠ ${escapeHtml(t("bridge_stale_banner", "Stale data — the bridge is not updating (waiting for the broker or restarting)."))}</div>` : ""}
             ${state.restarting
               ? `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:80px 20px;gap:16px;">
                    <div style="font-size:36px;">🔄</div>
-                   <div style="font-size:18px;font-weight:700;color:#f3c84b;">${escapeHtml(t("restarting_title", "Restarting add-on…"))}</div>
-                   <div style="font-size:13px;color:#9eafba;">${escapeHtml(t("restarting_text", "Waiting for the add-on to come back online. This may take 10–30 seconds."))}</div>
+                   <div style="font-size:18px;font-weight:700;color:var(--status-warn-strong);">${escapeHtml(t("restarting_title", "Restarting add-on…"))}</div>
+                   <div style="font-size:13px;color:var(--text-soft);">${escapeHtml(t("restarting_text", "Waiting for the add-on to come back online. This may take 10–30 seconds."))}</div>
                  </div>`
               : state.error ? `<div class="empty">${escapeHtml(state.error)}</div>` : content}
           </div>
@@ -1333,7 +1393,7 @@
       ${state.editModal ? renderEditDriverModal() : ""}
       ${state.doctorModal ? renderDoctorModal() : ""}
       ${state.softReloading ? `
-        <div style="position:fixed;right:18px;bottom:18px;background:#1d2a18;color:#a3d870;border:1px solid #4a7332;padding:10px 16px;border-radius:8px;z-index:35;display:flex;align-items:center;gap:10px;font-size:13px;">
+        <div style="position:fixed;right:18px;bottom:18px;background:var(--toast-ok-bg);color:var(--toast-ok-text);border:1px solid var(--toast-ok-border);padding:10px 16px;border-radius:8px;z-index:35;display:flex;align-items:center;gap:10px;font-size:13px;">
           <span style="font-size:18px;">⏳</span>
           <span>${escapeHtml(state.softReloadingText || t("reloading_pipeline", "Applying meter changes…"))}</span>
         </div>` : ""}
@@ -1375,7 +1435,7 @@
     // Rate source badge
     const rateSource = model.rate_source || "bridge";
     const srcIcon  = rateSource === "esp" ? "📡" : "⚙";
-    const srcColor = rateSource === "esp" ? "#00bcd4" : "var(--muted)";
+    const srcColor = rateSource === "esp" ? "var(--rate-source-esp)" : "var(--muted)";
     // In decode mode raw_per_min is computed from meters TSV (decoded telegrams),
     // not from candidates TSV (which is stale). Label reflects this.
     const inDecodeMode = Number(model.meter_count || 0) > 0;
@@ -1411,7 +1471,7 @@
               <small>${trend > 0 ? "+" : ""}${escapeHtml(trend)} ${escapeHtml(t("rate_vs_prev", "vs previous"))}</small>
             </div>
           </div>
-          <div style="text-align:right;font-size:10px;color:#4d6875;padding-top:4px;border-top:1px solid #1a3344;margin-top:4px;">
+          <div style="text-align:right;font-size:10px;color:var(--text-foot);padding-top:4px;border-top:1px solid var(--border-foot);margin-top:4px;">
             ${escapeHtml(t("rate_source_label", "Rate source"))}: <span style="color:${srcColor};font-weight:700;">${srcIcon} ${escapeHtml(rateSource)}</span>
           </div>
           <div class="stats-bars">
@@ -1469,9 +1529,9 @@
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
           <div>
             <strong>${needsRestart ? "⚠ " : "⏳ "}${escapeHtml(title)}</strong>
-            <div style="font-size:11px;color:#b0a060;margin-top:3px;">${escapeHtml(text)}</div>
+            <div style="font-size:11px;color:var(--text-hint-warm);margin-top:3px;">${escapeHtml(text)}</div>
           </div>
-          ${needsRestart ? `<button class="btn warn" data-action="restart" style="white-space:nowrap;flex-shrink:0;">${escapeHtml(t("restart_addon", "Restart add-on"))}</button>` : ""}
+          ${needsRestart ? `<button class="btn danger-outline" data-action="restart" style="white-space:nowrap;flex-shrink:0;">${escapeHtml(t("restart_addon", "Restart add-on"))}</button>` : ""}
         </div>
         <div class="table-wrap" style="margin-top:4px;">
           <table>
@@ -1515,7 +1575,7 @@
     // Expand affordance: every pipeline tile is a button that opens its workspace
     // below. Show ▾ (collapsed) / ▲ (this tile's workspace is open) so it reads as
     // expandable rather than static.
-    const chevron = (ws) => `<div class="pipeline-chevron" aria-hidden="true" style="text-align:center;font-size:15px;letter-spacing:3px;line-height:1;color:#7d97a8;margin-top:6px;">${state.workspace === ws ? "▲▲▲" : "▾▾▾"}</div>`;
+    const chevron = (ws) => `<div class="pipeline-chevron" aria-hidden="true" style="text-align:center;font-size:15px;letter-spacing:3px;line-height:1;color:var(--status-quiet);margin-top:6px;">${state.workspace === ws ? "▲▲▲" : "▾▾▾"}</div>`;
 
     const meterCount     = Number(model.meter_count || 0);
     const candidateCount = Number(model.candidate_count || 0);
@@ -1734,7 +1794,7 @@
         : `${totalDevs}`;
       const devicesTable = devices.length ? `
         <h4 style="margin-top:14px;">📡 ${escapeHtml(t("workspace_esp_devices_title", "Connected ESP devices"))}
-          <span style="font-size:11px;color:#8ea4b1;font-weight:400;margin-left:6px;">${counter}</span>
+          <span style="font-size:11px;color:var(--text-subtle);font-weight:400;margin-left:6px;">${counter}</span>
         </h4>
         <div class="table-wrap">
           <table>
@@ -1788,7 +1848,7 @@
                   <tr style="${rowStyle}">
                     <td style="white-space:nowrap;font-size:11px;">${statusCell}</td>
                     <td><strong>${escapeHtml(d.name || "—")}</strong></td>
-                    <td class="mono" style="font-size:11px;color:#9eafba;">${escapeHtml(d.topic || "—")}</td>
+                    <td class="mono" style="font-size:11px;color:var(--text-soft);">${escapeHtml(d.topic || "—")}</td>
                     <td style="text-align:right;font-family:monospace;font-size:12px;">${escapeHtml(tgCell)}</td>
                     <td style="text-align:center;white-space:nowrap;font-size:11px;">${rxCell}</td>
                     <td style="text-align:center;">${diagCell}</td>
@@ -1798,7 +1858,7 @@
             </tbody>
           </table>
         </div>
-        ${totalDevs > activeDevs.length ? `<p style="font-size:11px;color:#8ea4b1;margin:8px 0 0;">⚠ ${escapeHtml(t("workspace_esp_stale_hint", "Stale entries are from MQTT retained messages or past sessions. They don't count toward the active ESP badge."))}</p>` : ""}` : "";
+        ${totalDevs > activeDevs.length ? `<p style="font-size:11px;color:var(--text-subtle);margin:8px 0 0;">⚠ ${escapeHtml(t("workspace_esp_stale_hint", "Stale entries are from MQTT retained messages or past sessions. They don't count toward the active ESP badge."))}</p>` : ""}` : "";
       // Always-on radio health AGGREGATE (#24: never hide a dead ESP). Computed
       // across all ESPs that publish wmbus/<device>/health, independent of the
       // ESP's diagnostic_mode. Per-device detail (chip + ear) lives in the table
@@ -1821,9 +1881,9 @@
         const txt = Number(agg.total) > 1
           ? `${agg.stale}/${agg.total} ${t("esp_health_some_stopped", "ESP stopped publishing")}: ${names}`
           : t("esp_health_stale", "Health pulse stopped — the ESP stopped publishing (powered off or lost connection)");
-        espHealthBlock = `<p style="font-size:11px;color:#8ea4b1;margin:8px 0 0;">⚪ ${escapeHtml(txt)}</p>`;
+        espHealthBlock = `<p style="font-size:11px;color:var(--text-subtle);margin:8px 0 0;">⚪ ${escapeHtml(txt)}</p>`;
       } else {
-        espHealthBlock = `<p style="font-size:11px;color:#8ea4b1;margin:8px 0 0;">⚪ ${escapeHtml(t("esp_health_unknown", "No health pulse from ESP — needs ESP firmware with the health pulse (or the ESP hasn't published yet)"))}</p>`;
+        espHealthBlock = `<p style="font-size:11px;color:var(--text-subtle);margin:8px 0 0;">⚪ ${escapeHtml(t("esp_health_unknown", "No health pulse from ESP — needs ESP firmware with the health pulse (or the ESP hasn't published yet)"))}</p>`;
       }
       body = `
         <h3>📡 ESP — ${escapeHtml(t("workspace_esp_title", "ESP diagnostics"))}</h3>
@@ -1901,7 +1961,7 @@
           <div>${escapeHtml(t("workspace_wmbus_storage", "Data storage"))}</div><div>${stCell}</div>
         </div>
         <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn warn" data-action="restart" type="button">${escapeHtml(t("restart_addon", "Restart add-on"))}</button>
+          <button class="btn danger-outline" data-action="restart" type="button">${escapeHtml(t("restart_addon", "Restart add-on"))}</button>
         </div>
       `;
     } else if (state.workspace === "ha") {
@@ -1916,7 +1976,7 @@
       if (haV === "verified") {
         verifyLine = `✓ ${escapeHtml(t("ha_verify_verified", "HA is creating entities (verified)"))}`;
       } else if (haV === "not_created") {
-        verifyLine = `<span style="color:#ff646b;">✗ ${escapeHtml(t("ha_verify_not_created", "HA is NOT creating entities"))}</span>`;
+        verifyLine = `<span style="color:var(--status-bad-strong);">✗ ${escapeHtml(t("ha_verify_not_created", "HA is NOT creating entities"))}</span>`;
       } else if (haV === "pending") {
         verifyLine = `⌛ ${escapeHtml(t("ha_verify_pending", "Verification in progress (~90 s)…"))}`;
       } else if (haVReason === "disabled" && model.broker_native === true) {
@@ -1981,7 +2041,7 @@
       const h = Math.max(1, Math.round((v / max) * (H - 4)));
       const x = i * (barW + gap);
       const y = H - h;
-      return `<rect x="${x}" y="${y}" width="${barW}" height="${h}" fill="#00d4c8" rx="1"><title>${escapeHtml(String(v))} tel/min</title></rect>`;
+      return `<rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="1" style="fill:var(--chart-bar)"><title>${escapeHtml(String(v))} tel/min</title></rect>`;
     }).join("");
     return `
       <svg class="sparkline" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;max-width:${W}px;height:${H}px;display:block;">
@@ -2016,14 +2076,14 @@
           <div class="empty" style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:30px 20px;text-align:center;">
             <span style="font-size:32px;">📡</span>
             <div>
-              <strong style="color:#cbd9e1;display:block;margin-bottom:4px;">${escapeHtml(t("dashboard_no_meters_title", "No configured meters yet"))}</strong>
-              <div style="font-size:12px;color:#8ea4b1;">
+              <strong style="color:var(--text-label);display:block;margin-bottom:4px;">${escapeHtml(t("dashboard_no_meters_title", "No configured meters yet"))}</strong>
+              <div style="font-size:12px;color:var(--text-subtle);">
                 ${candidateCount > 0
                   ? escapeHtml(t("dashboard_no_meters_with_candidates", "We're hearing {n} IDs in the air. Go to Received / Search to identify and add yours.").replace("{n}", String(candidateCount)))
                   : escapeHtml(t("dashboard_no_meters_idle", "Waiting for telegrams. Make sure your ESP receiver is publishing to the configured MQTT topic."))}
               </div>
             </div>
-            <a href="#discover" class="btn primary" style="text-decoration:none;">
+            <a href="#discover" class="btn primary">
               ${escapeHtml(t("dashboard_go_to_discover", "Go to Received / Search"))} →
             </a>
           </div>
@@ -2051,10 +2111,10 @@
   // phone the same story is told top-down in HTML (the SVG would shrink to
   // unreadable text).
   // ──────────────────────────────────────────────────────────────────────
-  const FLOW_PALETTE = ["#4aa3ff", "#2fd3a6", "#ff6fa5", "#ff8a4c", "#9ad94a", "#b08cff",
-                        "#ffd04a", "#4fd6ff", "#ff6b6b", "#7ee0c3", "#f0a3ff", "#d4b85a"];
-  const FLOW_NODE = {mqtt: "#a596ff", wmbus: "#f0b03c", ha: "#4aa3ff"};
-  const FLOW_STATE = {warn: "#f0b03c", bad: "#ff6b6b", unknown: "#7d8a96"};
+  const FLOW_PALETTE = ["var(--board-1)", "var(--board-2)", "var(--board-3)", "var(--board-4)", "var(--board-5)", "var(--board-6)",
+                        "var(--board-7)", "var(--board-8)", "var(--board-9)", "var(--board-10)", "var(--board-11)", "var(--board-12)"];
+  const FLOW_NODE = {mqtt: "var(--flow-node-mqtt)", wmbus: "var(--flow-node-wmbus)", ha: "var(--flow-node-ha)"};
+  const FLOW_STATE = {warn: "var(--flow-state-warn)", bad: "var(--flow-state-bad)", unknown: "var(--flow-state-unknown)"};
 
   // One colour per board, from its name: the same board keeps its colour on
   // every reload and device. A clash moves the later name (alphabetically)
@@ -2121,14 +2181,14 @@
       return meterRhythmStatus((Date.now() - ts) / 1000, m.avg_interval_s).label !== t("online_label", "online");
     }).length;
     const chip = (color, text) => `<span class="flow-chip" style="--c:${color}"><span class="flow-chip-dot"></span>${escapeHtml(text)}</span>`;
-    const boardsColor = o.stale ? FLOW_STATE.unknown : online === devs.length && online > 0 ? "#2fd3a6" : online > 0 ? FLOW_STATE.warn : FLOW_STATE.bad;
+    const boardsColor = o.stale ? FLOW_STATE.unknown : online === devs.length && online > 0 ? "var(--flow-state-ok)" : online > 0 ? FLOW_STATE.warn : FLOW_STATE.bad;
     const stCol = (st, own) => st === "ok" ? own : FLOW_STATE[st] || FLOW_STATE.unknown;
     return `<div class="flow-chips">
       ${chip(boardsColor, t("flow_boards_live", "{n} of {m} boards sending", {n: online, m: devs.length}))}
-      ${chip("#4fd6ff", t("flow_frames_min", "{n} frames/min", {n: o.rate}))}
+      ${chip("var(--flow-candidates)", t("flow_frames_min", "{n} frames/min", {n: o.rate}))}
       ${chip(stCol(o.mqtt.state, FLOW_NODE.mqtt), `MQTT ${o.mqtt.text}`)}
-      ${chip(stCol(o.ha.state, "#9ad94a"), o.ha.text)}
-      ${meters.length ? chip(late ? FLOW_STATE.warn : "#2fd3a6", late
+      ${chip(stCol(o.ha.state, "var(--flow-ha-ok)"), o.ha.text)}
+      ${meters.length ? chip(late ? FLOW_STATE.warn : "var(--flow-state-ok)", late
         ? t("flow_meters_late", "{n} meter(s) late", {n: late})
         : t("flow_meters_on_time", "all meters on time")) : ""}
     </div>`;
@@ -2164,7 +2224,7 @@
     radioIds.delete("");
     const decMeters = radioIds.size;
     out.push({
-      key: "dec", color: "#f0b03c", title: "wmbusmeters · DEC",
+      key: "dec", color: "var(--flow-inst-dec)", title: "wmbusmeters · DEC",
       purpose: c.meterCount > 0
         ? t("flow_inst_dec", "your meters ({n})", {n: decMeters})
         : t("flow_inst_dec_zero", "listening, no meters yet"),
@@ -2178,7 +2238,7 @@
     const ext = model.external_instance || {};
     if (["running", "exited", "crash_loop"].includes(ext.state)) {
       out.push({
-        key: "ext", color: "#ff6fa5", title: "wmbusmeters · EXT",
+        key: "ext", color: "var(--flow-inst-ext)", title: "wmbusmeters · EXT",
         purpose: t("flow_inst_ext", "custom drivers ({n})", {n: Number(ext.meters) || extMeters}),
         state: ext.state === "running" ? "ok" : "bad",
         status: ext.state === "running" ? t("flow_st_running", "running")
@@ -2192,7 +2252,7 @@
         return Number.isFinite(ts) && Date.now() - ts < 5 * 60 * 1000;
       });
       out.push({
-        key: "list", color: "#2fd3a6", title: "wmbusmeters · LIST",
+        key: "list", color: "var(--flow-inst-list)", title: "wmbusmeters · LIST",
         purpose: t("flow_inst_list", "listening for other meters"),
         state: fresh ? "ok" : "warn",
         status: `${fresh ? t("flow_st_running", "running") : t("flow_st_idle", "nothing heard for 5 min")} · ${t("flow_candidates_sub", "{n} visible", {n: c.candidateCount})}`,
@@ -2201,7 +2261,7 @@
     }
     if (c.wiredRunning) {
       out.push({
-        key: "mbus", color: "#9ad94a", title: "wmbusmeters · M-Bus",
+        key: "mbus", color: "var(--flow-inst-mbus)", title: "wmbusmeters · M-Bus",
         purpose: t("flow_inst_mbus", "wired meters ({n})", {n: c.wiredTotal}),
         state: c.nodeState(c.wiredAll, c.wiredAnswering > 0),
         status: t("pipeline_wired_answering", "{x} of {y} answer").replace("{x}", String(c.wiredAnswering)).replace("{y}", String(c.wiredTotal)),
@@ -2245,43 +2305,43 @@
       const path = `M${BX + BW} ${my} C${BX + BW + 40} ${my} ${MX - 40} ${ey} ${MX} ${ey}`;
       const name = escapeHtml(d.name);
       lines += info.live
-        ? `<path class="flow-line flow-dots${hl}" data-board="${name}" d="${path}" stroke="${c}" stroke-width="${(1.5 + 4.5 * info.rate / maxRate).toFixed(1)}" style="--d:${(2.6 - 1.8 * info.rate / maxRate).toFixed(2)}s"/>`
-        : `<path class="flow-line${hl}" data-board="${name}" d="${path}" stroke="${c}" stroke-width="1.2" stroke-dasharray="5 5"/>`;
+        ? `<path class="flow-line flow-dots${hl}" data-board="${name}" d="${path}" stroke-width="${(1.5 + 4.5 * info.rate / maxRate).toFixed(1)}" style="stroke:${c};--d:${(2.6 - 1.8 * info.rate / maxRate).toFixed(2)}s"/>`
+        : `<path class="flow-line${hl}" data-board="${name}" d="${path}" stroke-width="1.2" stroke-dasharray="5 5" style="stroke:${c}"/>`;
       const dead = !info.live && !info.warn && !quiet;
-      boards += `<g class="flow-ant${info.live ? " on" : ""}" transform="translate(22 ${my})" stroke="${c}" fill="none" stroke-width="1.6" stroke-linecap="round">
+      boards += `<g class="flow-ant${info.live ? " on" : ""}" transform="translate(22 ${my})" fill="none" stroke-width="1.6" stroke-linecap="round" style="stroke:${c}">
           <line x1="0" y1="-2" x2="0" y2="${compact ? 8 : 12}"/><path class="w1" d="M-5 -5 A7 7 0 0 1 5 -5"/>${compact ? "" : `<path class="w2" d="M-9 -9 A12.7 12.7 0 0 1 9 -9"/>`}
-          ${dead ? `<line x1="-9" y1="-11" x2="9" y2="10" stroke="${FLOW_STATE.bad}"/>` : ""}</g>
+          ${dead ? `<line x1="-9" y1="-11" x2="9" y2="10" style="stroke:${FLOW_STATE.bad}"/>` : ""}</g>
         <g class="flow-board${hl}" data-board="${name}" data-action="open-workspace" data-ws="esp">
           <title>${name}${listenModeBands(d.listen_mode) ? ` · ${escapeHtml(listenModeBands(d.listen_mode))}` : ""} · ${escapeHtml(quiet ? info.sub : info.tip)}</title>
-          <rect x="${BX}" y="${y}" width="${BW}" height="${bh}" rx="8" fill="${c}" fill-opacity="0.14" stroke="${c}"${info.live || quiet ? "" : ` stroke-dasharray="4 3"`}/>
+          <rect x="${BX}" y="${y}" width="${BW}" height="${bh}" rx="8" fill-opacity="0.14" style="fill:${c};stroke:${c}"${info.live || quiet ? "" : ` stroke-dasharray="4 3"`}/>
           ${compact
-            ? `<text class="flow-t" x="${BX + 12}" y="${my}" dominant-baseline="central">${escapeHtml(flowClip(d.name, hasLights ? 10 : 14))}<tspan class="flow-s" fill="${c}"> ${info.live ? escapeHtml(info.rateTxt ? info.rateTxt + "/min" : "") : "—"}</tspan></text>`
+            ? `<text class="flow-t" x="${BX + 12}" y="${my}" dominant-baseline="central">${escapeHtml(flowClip(d.name, hasLights ? 10 : 14))}<tspan class="flow-s" style="fill:${c}"> ${info.live ? escapeHtml(info.rateTxt ? info.rateTxt + "/min" : "") : "—"}</tspan></text>`
             : `<text class="flow-t" x="${BX + 12}" y="${y + 17}" dominant-baseline="central">${escapeHtml(flowClip(d.name, listenModeBands(d.listen_mode) ? (hasLights ? 11 : 13) : (hasLights ? 15 : 20)))}${listenModeBands(d.listen_mode)
                  ? `<tspan class="flow-s2" dx="6">${escapeHtml(listenModeBands(d.listen_mode))}</tspan>` : ""}</text>
-               <text class="flow-s" x="${BX + 12}" y="${y + 34}" dominant-baseline="central" fill="${c}">${escapeHtml(flowClip(info.sub, 25))}</text>`}
+               <text class="flow-s" x="${BX + 12}" y="${y + 34}" dominant-baseline="central" style="fill:${c}">${escapeHtml(flowClip(info.sub, 25))}</text>`}
           ${lightDotsSvg(lights, BX + BW - 10, compact ? my : y + 17)}
         </g>`;
     });
     const icon = {
-      mqtt: (x, y, c) => `<g fill="${c}" stroke="${c}" stroke-width="1.2"><circle cx="${x}" cy="${y}" r="3.5"/><circle cx="${x + 9}" cy="${y - 7}" r="2.3"/><circle cx="${x + 9}" cy="${y + 7}" r="2.3"/><line x1="${x}" y1="${y}" x2="${x + 9}" y2="${y - 7}"/><line x1="${x}" y1="${y}" x2="${x + 9}" y2="${y + 7}"/></g>`,
-      gear: (x, y, c) => `<g stroke="${c}" fill="none" stroke-width="1.8" stroke-linecap="round"><circle cx="${x + 4}" cy="${y}" r="4.5"/><line x1="${x + 4}" y1="${y - 9}" x2="${x + 4}" y2="${y - 7}"/><line x1="${x + 4}" y1="${y + 7}" x2="${x + 4}" y2="${y + 9}"/><line x1="${x - 5}" y1="${y}" x2="${x - 3}" y2="${y}"/><line x1="${x + 11}" y1="${y}" x2="${x + 13}" y2="${y}"/></g>`,
-      ha: (x, y, c) => `<g stroke="${c}" fill="none" stroke-width="1.8" stroke-linejoin="round"><path d="M${x - 4} ${y + 1} L${x + 4} ${y - 7} L${x + 12} ${y + 1}"/><path d="M${x - 2} ${y} L${x - 2} ${y + 8} L${x + 10} ${y + 8} L${x + 10} ${y}"/></g>`,
-      list: (x, y, c) => `<g stroke="${c}" fill="none" stroke-width="1.8" stroke-linecap="round"><circle cx="${x + 3}" cy="${y - 1}" r="5"/><line x1="${x + 7}" y1="${y + 3}" x2="${x + 11}" y2="${y + 7}"/></g>`,
-      plug: (x, y, c) => `<g stroke="${c}" fill="none" stroke-width="1.8" stroke-linecap="round"><rect x="${x - 3}" y="${y - 4}" width="12" height="8" rx="2"/><line x1="${x}" y1="${y - 8}" x2="${x}" y2="${y - 4}"/><line x1="${x + 6}" y1="${y - 8}" x2="${x + 6}" y2="${y - 4}"/><line x1="${x + 3}" y1="${y + 4}" x2="${x + 3}" y2="${y + 9}"/></g>`,
+      mqtt: (x, y, c) => `<g stroke-width="1.2" style="fill:${c};stroke:${c}"><circle cx="${x}" cy="${y}" r="3.5"/><circle cx="${x + 9}" cy="${y - 7}" r="2.3"/><circle cx="${x + 9}" cy="${y + 7}" r="2.3"/><line x1="${x}" y1="${y}" x2="${x + 9}" y2="${y - 7}"/><line x1="${x}" y1="${y}" x2="${x + 9}" y2="${y + 7}"/></g>`,
+      gear: (x, y, c) => `<g fill="none" stroke-width="1.8" stroke-linecap="round" style="stroke:${c}"><circle cx="${x + 4}" cy="${y}" r="4.5"/><line x1="${x + 4}" y1="${y - 9}" x2="${x + 4}" y2="${y - 7}"/><line x1="${x + 4}" y1="${y + 7}" x2="${x + 4}" y2="${y + 9}"/><line x1="${x - 5}" y1="${y}" x2="${x - 3}" y2="${y}"/><line x1="${x + 11}" y1="${y}" x2="${x + 13}" y2="${y}"/></g>`,
+      ha: (x, y, c) => `<g fill="none" stroke-width="1.8" stroke-linejoin="round" style="stroke:${c}"><path d="M${x - 4} ${y + 1} L${x + 4} ${y - 7} L${x + 12} ${y + 1}"/><path d="M${x - 2} ${y} L${x - 2} ${y + 8} L${x + 10} ${y + 8} L${x + 10} ${y}"/></g>`,
+      list: (x, y, c) => `<g fill="none" stroke-width="1.8" stroke-linecap="round" style="stroke:${c}"><circle cx="${x + 3}" cy="${y - 1}" r="5"/><line x1="${x + 7}" y1="${y + 3}" x2="${x + 11}" y2="${y + 7}"/></g>`,
+      plug: (x, y, c) => `<g fill="none" stroke-width="1.8" stroke-linecap="round" style="stroke:${c}"><rect x="${x - 3}" y="${y - 4}" width="12" height="8" rx="2"/><line x1="${x}" y1="${y - 8}" x2="${x}" y2="${y - 4}"/><line x1="${x + 6}" y1="${y - 8}" x2="${x + 6}" y2="${y - 4}"/><line x1="${x + 3}" y1="${y + 4}" x2="${x + 3}" y2="${y + 9}"/></g>`,
     };
     // A box with an icon, a title and two lines; ws opens the drill-down,
     // href goes to a tab instead.
     const box = (x, y, w, h, color, ic, title, l1, l2, link, tip) => `<g class="flow-node" ${link}>
         <title>${escapeHtml(tip || [title, l1, l2].filter(Boolean).join(" · "))}</title>
-        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${color}" fill-opacity="0.14" stroke="${color}"/>
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill-opacity="0.14" style="fill:${color};stroke:${color}"/>
         ${ic(x + 16, y + 18, color)}
         <text class="flow-t" x="${x + 36}" y="${y + 18}" dominant-baseline="central">${escapeHtml(flowClip(title, Math.floor((w - 40) / 8)))}</text>
-        <text class="flow-s" x="${x + 12}" y="${y + 39}" dominant-baseline="central" fill="${color}">${escapeHtml(flowClip(l1, Math.floor((w - 24) / 7.6)))}</text>
+        <text class="flow-s" x="${x + 12}" y="${y + 39}" dominant-baseline="central" style="fill:${color}">${escapeHtml(flowClip(l1, Math.floor((w - 24) / 7.6)))}</text>
         ${l2 ? `<text class="flow-s2" x="${x + 12}" y="${y + 55}" dominant-baseline="central">${escapeHtml(flowClip(l2, Math.floor((w - 24) / 6.4)))}</text>` : ""}
       </g>`;
     const ws = (k) => `data-action="open-workspace" data-ws="${k}"`;
     const curve = (x1, y1, x2, y2, color, moving, dash, width = 3) =>
-      `<path class="flow-line${moving ? " flow-dots" : ""}" d="M${x1} ${y1} C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}" stroke="${color}" stroke-width="${width}"${moving ? "" : dash ? ` stroke-dasharray="5 5"` : ""} style="--d:0.9s"/>`;
+      `<path class="flow-line${moving ? " flow-dots" : ""}" d="M${x1} ${y1} C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}" stroke-width="${width}"${moving ? "" : dash ? ` stroke-dasharray="5 5"` : ""} style="stroke:${color};--d:0.9s"/>`;
     const moving = o.rate > 0 && !o.stale;
     const mqC = nodeColor(o.mqtt.state, FLOW_NODE.mqtt);
     let mid = "";
@@ -2306,7 +2366,7 @@
     // Decode stage (one process for DEC and EXT) and Received / Search.
     const decY = decIdx.length ? decIdx.reduce((a2, i) => a2 + iy(i), 0) / decIdx.length : null;
     const candY = candIdx.length ? candIdx.reduce((a2, i) => a2 + iy(i), 0) / candIdx.length : null;
-    const DC = "#ffa64d", CC = "#4fd6ff";
+    const DC = "var(--flow-decode)", CC = "var(--flow-candidates)";
     let haY = decY !== null ? decY : cy;
     if (decY !== null) {
       decIdx.forEach((i) => {
@@ -2330,7 +2390,7 @@
     if (mbusI >= 0) {
       // Under the decode and Received boxes, then up into HA from below.
       const it = inst[mbusI], y = iy(mbusI), c = nodeColor(it.state, it.color), on = it.state === "ok";
-      mid += `<path class="flow-line${on ? " flow-dots" : ""}" d="M${IX + IW} ${y} L${HX + HW / 2 - 8} ${y} Q${HX + HW / 2} ${y} ${HX + HW / 2} ${y - 8} L${HX + HW / 2} ${haY + NH / 2}" stroke="${c}" stroke-width="3"${on ? "" : ` stroke-dasharray="5 5"`} style="--d:0.9s"/>`;
+      mid += `<path class="flow-line${on ? " flow-dots" : ""}" d="M${IX + IW} ${y} L${HX + HW / 2 - 8} ${y} Q${HX + HW / 2} ${y} ${HX + HW / 2} ${y - 8} L${HX + HW / 2} ${haY + NH / 2}" stroke-width="3"${on ? "" : ` stroke-dasharray="5 5"`} style="stroke:${c};--d:0.9s"/>`;
     }
     const haC = nodeColor(o.ha.state, FLOW_NODE.ha);
     mid += box(HX, haY - NH / 2, HW, NH, haC, icon.ha, "HA", o.ha.text, o.ha.sub, ws("ha"));
@@ -2364,7 +2424,7 @@
 
   // Meter tiles under the flow: the value in the colour of its medium, how
   // long ago it was heard, and a dot per board that hears it (board colours).
-  const FLOW_MEDIA = {water: "#4aa3ff", warm_water: "#ff8a4c", heat: "#ff6b6b", electricity: "#ffd04a", other: "#9eafba"};
+  const FLOW_MEDIA = {water: "var(--flow-medium-water)", warm_water: "var(--flow-medium-warm-water)", heat: "var(--flow-medium-heat)", electricity: "var(--flow-medium-electricity)", other: "var(--flow-medium-other)"};
 
   function meterTiles(rows) {
     if (!rows.length) return `<div class="empty">${escapeHtml(t("webui_no_meters", "No meters yet."))}</div>`;
@@ -2521,8 +2581,8 @@
             data-id="${escapeHtml(meterId)}" data-name="" data-driver="${escapeHtml(row.driver || "auto")}">${escapeHtml(t("fields_shown_reset", "Back to automatic"))}</button></div>` : ""}`;
     }
     return `
-      <tr><td colspan="${colspan}" style="background:#0b141b;border-top:1px solid #1d2f3c;padding:10px 14px;">
-        <div style="font-size:11px;color:#9eafba;margin-bottom:6px;">${escapeHtml(t("published_fields_title", "Published fields (last telegram)"))}${row.last_json_ts ? ` · ${fmtTime(row.last_json_ts)}` : ""}</div>
+      <tr><td colspan="${colspan}" style="background:var(--surface-deep);border-top:1px solid var(--border-deep);padding:10px 14px;">
+        <div style="font-size:11px;color:var(--text-soft);margin-bottom:6px;">${escapeHtml(t("published_fields_title", "Published fields (last telegram)"))}${row.last_json_ts ? ` · ${fmtTime(row.last_json_ts)}` : ""}</div>
         ${inner}
       </td></tr>`;
   }
@@ -2560,7 +2620,7 @@
                 const mfrRaw     = String(row.manufacturer || "").trim();
                 const mfrCompact = compactManufacturer(mfrRaw);
                 const mfrCell    = mfrCompact
-                  ? `<span style="font-size:12px;color:#9eafba;" title="${escapeHtml(mfrRaw)}">${escapeHtml(mfrCompact)}</span>`
+                  ? `<span style="font-size:12px;color:var(--text-soft);" title="${escapeHtml(mfrRaw)}">${escapeHtml(mfrCompact)}</span>`
                   : `<span style="color:var(--muted);">—</span>`;
                 return `
                   <tr>
@@ -2581,7 +2641,7 @@
                     ${
                       withActions
                         ? (row.source === "mbus"
-                          ? `<td><div class="actions"><button class="btn" data-action="toggle-meter-fields" data-id="${escapeHtml(id)}">${escapeHtml(t("published_fields_btn", "Fields"))} ${state.expandedMeterFields.has(id) ? "▴" : "▾"}</button><a class="btn" href="#mbus" style="text-decoration:none;">${escapeHtml(t("source_mbus_manage", "Manage in M-Bus"))}</a></div></td>`
+                          ? `<td><div class="actions"><button class="btn" data-action="toggle-meter-fields" data-id="${escapeHtml(id)}">${escapeHtml(t("published_fields_btn", "Fields"))} ${state.expandedMeterFields.has(id) ? "▴" : "▾"}</button><a class="btn" href="#mbus">${escapeHtml(t("source_mbus_manage", "Manage in M-Bus"))}</a></div></td>`
                           : `<td><div class="actions"><button class="btn" data-action="toggle-meter-fields" data-id="${escapeHtml(id)}">${escapeHtml(t("published_fields_btn", "Fields"))} ${state.expandedMeterFields.has(id) ? "▴" : "▾"}</button><button class="btn" data-action="open-edit-driver" data-id="${escapeHtml(id)}" data-driver="${escapeHtml(row.driver || "auto")}">${escapeHtml(t("change_driver_btn", "Driver…"))}</button><button class="btn" data-action="export-report" data-id="${escapeHtml(id)}" title="${escapeHtml(t("export_report_title", "wmbusmeters issue report"))}">${escapeHtml(t("export_report_btn", "Report…"))}</button><button class="btn danger" data-action="remove-meter" data-id="${escapeHtml(id)}">${escapeHtml(t("webui_remove", "Remove"))}</button></div></td>`)
                         : ""
                     }
@@ -2641,12 +2701,12 @@
     const groupDivider = (prev, cur) => {
       if (_silent(cur)) {
         if (!prev || !_silent(prev)) {
-          return `<tr><td colspan="${colspan}" style="background:#14110c;border-top:3px solid #3a3320;color:#8a8166;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:7px 12px;font-style:italic;">${escapeHtml(t("candidates_silent_group", "No reception — heard earlier"))}</td></tr>`;
+          return `<tr><td colspan="${colspan}" style="background:var(--surface-ghost);border-top:3px solid var(--ghost-border);color:var(--ghost-text);font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:7px 12px;font-style:italic;">${escapeHtml(t("candidates_silent_group", "No reception — heard earlier"))}</td></tr>`;
         }
         return "";
       }
       if (!prev || _mc(prev) !== _mc(cur)) {
-        return `<tr><td colspan="${colspan}" style="background:#0e1a23;border-top:3px solid #2a4555;color:#9eafba;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:7px 12px;">${mediaIconHtml(cur.type || "", cur.driver || "auto")} ${escapeHtml(t(`media_${_mc(cur)}`, _mc(cur)))}</td></tr>`;
+        return `<tr><td colspan="${colspan}" style="background:var(--surface-inset);border-top:3px solid var(--border-field);color:var(--text-soft);font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:7px 12px;">${mediaIconHtml(cur.type || "", cur.driver || "auto")} ${escapeHtml(t(`media_${_mc(cur)}`, _mc(cur)))}</td></tr>`;
       }
       return "";
     };
@@ -2711,24 +2771,24 @@
                                     : enc;
                 const aesRequired   = effectiveEnc === "encrypted" || effectiveEnc === "aes_required" || effectiveEnc === "aes";
                 const previewCell   = previewVal
-                  ? `<span style="font-weight:700;color:#4df08d;">${escapeHtml(previewVal)}</span>${previewUnit ? ` <span class="mono" style="color:#9eafba;font-size:11px;">${escapeHtml(previewUnit)}</span>` : ""}${previewKey ? `<div class="mono" style="font-size:10px;color:var(--muted);">${escapeHtml(previewKey)}</div>` : ""}`
+                  ? `<span style="font-weight:700;color:var(--status-ok-strong);">${escapeHtml(previewVal)}</span>${previewUnit ? ` <span class="mono" style="color:var(--text-soft);font-size:11px;">${escapeHtml(previewUnit)}</span>` : ""}${previewKey ? `<div class="mono" style="font-size:10px;color:var(--muted);">${escapeHtml(previewKey)}</div>` : ""}`
                   : previewState === "decoded_without_numeric_value"
-                      ? `<span style="font-size:11px;color:#9eafba;">${escapeHtml(t("preview_no_value", "no value in telegram"))}</span>`
+                      ? `<span style="font-size:11px;color:var(--text-soft);">${escapeHtml(t("preview_no_value", "no value in telegram"))}</span>`
                   : previewState === "no_decode_result"
                       ? `<span style="font-size:11px;color:var(--muted);">${escapeHtml(t("preview_no_decode_result", "no decode result"))}</span>`
                   : (!aesRequired
-                      ? `<span style="font-size:11px;color:#f3c84b;">${escapeHtml(t("preview_pending", "decoding…"))}</span>`
+                      ? `<span style="font-size:11px;color:var(--status-warn-strong);">${escapeHtml(t("preview_pending", "decoding…"))}</span>`
                       : `<span style="color:var(--muted);">—</span>`);
                 const mfrRaw     = String(row.manufacturer || "").trim();
                 const mfrCompact = compactManufacturer(mfrRaw);
                 const mfrCell    = mfrCompact
-                  ? `<span style="font-size:12px;color:#9eafba;" title="${escapeHtml(mfrRaw)}">${escapeHtml(mfrCompact)}</span>`
+                  ? `<span style="font-size:12px;color:var(--text-soft);" title="${escapeHtml(mfrRaw)}">${escapeHtml(mfrCompact)}</span>`
                   : `<span style="color:var(--muted);">—</span>`;
                 return groupDivider(_arr[_i - 1], row) + `
                   <tr data-value="${escapeHtml(previewVal)}" data-id="${escapeHtml(id)}" data-driver="${escapeHtml(driver)}" data-media="${escapeHtml(mc)}" data-manufacturer="${escapeHtml(mfrRaw)}">
                     <td><strong>${escapeHtml(id)}</strong>${reportedIdNote(row)}</td>
                     <td>${escapeHtml(driver)}${xdrvMatchPill(id)}</td>
-                    <td style="color:#9eafba;font-size:12px;">${escapeHtml(row.type || "-")}</td>
+                    <td style="color:var(--text-soft);font-size:12px;">${escapeHtml(row.type || "-")}</td>
                     <td><span class="candidate-medium">${mediaIconHtml(row.type || "", driver)}<span>${escapeHtml(mediaLabel)}</span></span></td>
                     <td>${mfrCell}</td>
                     <td>${bandSecurityBadges(row, previewDecoded) || encBadge(effectiveEnc, note)}</td>
@@ -2767,7 +2827,7 @@
     return `
       <div style="margin-top:20px;">
         <div class="section-head" style="margin-bottom:4px;">
-          <h3 style="font-size:13px;color:#9eafba;margin:0;">
+          <h3 style="font-size:13px;color:var(--text-soft);margin:0;">
             ⏳ ${escapeHtml(t("waiting_for_telegrams_title", "Waiting for first telegram"))}
           </h3>
           <span>${rows.length}</span>
@@ -2832,31 +2892,30 @@
   function discoverValueFilterBar(rowCount) {
     if (!rowCount) return "";
     return `
-      <section class="section filter-sticky" style="position:sticky;z-index:4;background:var(--bg);margin-top:0;padding-top:16px;padding-bottom:8px;box-shadow:0 8px 12px -6px rgba(0,0,0,0.55);">
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:#0e1a23;border:1px solid #1e3040;border-radius:6px;">
-          <label for="discover-search-value" style="font-size:12px;color:#9eafba;">${escapeHtml(t("filter_by_value", "Filter by value"))}:</label>
+      <section class="section filter-sticky" style="position:sticky;z-index:4;background:var(--bg);margin-top:0;padding-top:16px;padding-bottom:8px;box-shadow:0 8px 12px -6px var(--shadow-sticky);">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:var(--surface-inset);border:1px solid var(--border-bar);border-radius:6px;">
+          <label for="discover-search-value" style="font-size:12px;color:var(--text-soft);">${escapeHtml(t("filter_by_value", "Filter by value"))}:</label>
           <input id="discover-search-value" type="text" inputmode="decimal" placeholder="e.g. 23.91"
-            style="background:#0a1217;border:1px solid #2a4555;color:#e8f1f8;border-radius:4px;padding:5px 8px;font-size:12px;width:120px;font-family:monospace;"
+            style="background:var(--surface-field);border:1px solid var(--border-field);color:var(--text-field);border-radius:4px;padding:5px 8px;font-size:12px;width:120px;font-family:monospace;"
             oninput="window.__discoverFilterByValue && window.__discoverFilterByValue()">
           <span style="font-size:12px;color:var(--muted);">±</span>
           <input id="discover-search-tolerance" type="text" inputmode="decimal" value="0.05"
-            style="background:#0a1217;border:1px solid #2a4555;color:#e8f1f8;border-radius:4px;padding:5px 8px;font-size:12px;width:70px;font-family:monospace;"
+            style="background:var(--surface-field);border:1px solid var(--border-field);color:var(--text-field);border-radius:4px;padding:5px 8px;font-size:12px;width:70px;font-family:monospace;"
             oninput="window.__discoverFilterByValue && window.__discoverFilterByValue()">
-          <label for="discover-filter-driver" style="font-size:12px;color:#9eafba;">${escapeHtml(t("filter_by_driver", "Driver contains"))}:</label>
+          <label for="discover-filter-driver" style="font-size:12px;color:var(--text-soft);">${escapeHtml(t("filter_by_driver", "Driver contains"))}:</label>
           <input id="discover-filter-driver" type="text" placeholder="e.g. izar"
-            style="background:#0a1217;border:1px solid #2a4555;color:#e8f1f8;border-radius:4px;padding:5px 8px;font-size:12px;width:110px;font-family:monospace;"
+            style="background:var(--surface-field);border:1px solid var(--border-field);color:var(--text-field);border-radius:4px;padding:5px 8px;font-size:12px;width:110px;font-family:monospace;"
             oninput="window.__discoverFilterByValue && window.__discoverFilterByValue()">
-          <label for="discover-filter-id" style="font-size:12px;color:#9eafba;">${escapeHtml(t("filter_by_id_prefix", "ID starts with"))}:</label>
+          <label for="discover-filter-id" style="font-size:12px;color:var(--text-soft);">${escapeHtml(t("filter_by_id_prefix", "ID starts with"))}:</label>
           <input id="discover-filter-id" type="text" placeholder="e.g. 2373"
-            style="background:#0a1217;border:1px solid #2a4555;color:#e8f1f8;border-radius:4px;padding:5px 8px;font-size:12px;width:110px;font-family:monospace;"
+            style="background:var(--surface-field);border:1px solid var(--border-field);color:var(--text-field);border-radius:4px;padding:5px 8px;font-size:12px;width:110px;font-family:monospace;"
             oninput="window.__discoverFilterByValue && window.__discoverFilterByValue()">
-          <label style="font-size:12px;color:#9eafba;display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+          <label style="font-size:12px;color:var(--text-soft);display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
             <input id="discover-include-configured" type="checkbox" style="cursor:pointer;"
               onchange="window.__discoverFilterByValue && window.__discoverFilterByValue()">
             ${escapeHtml(t("filter_include_configured", "Include saved meters"))}
           </label>
-          <button type="button" class="btn"
-            style="font-size:11px;padding:4px 10px;"
+          <button type="button" class="btn sm"
             onclick="window.__discoverClearValueFilter && window.__discoverClearValueFilter();">${escapeHtml(t("filter_clear", "Clear"))}</button>
         </div>
       </section>
@@ -2882,8 +2941,7 @@
         </div>
         <p style="font-size:11px;color:var(--muted);margin:0 0 10px;">${escapeHtml(t("configured_meters_panel_sub", "These IDs are already in your options.json — the decode instance (primary wmbusmeters) keeps their reception stats. The 15m/60m counters start fresh when a meter is added."))}</p>
         <div style="display:flex;align-items:center;gap:10px;margin:0 0 10px;flex-wrap:wrap;">
-          <button class="btn danger" type="button" data-action="remove-selected-meters" ${selCount ? "" : "disabled"}
-            style="${selCount ? "" : "opacity:.5;cursor:not-allowed;"}white-space:nowrap;">🗑 ${escapeHtml(t("remove_selected", "Remove selected"))}${selCount ? ` (${selCount})` : ""}</button>
+          <button class="btn danger" type="button" data-action="remove-selected-meters" ${selCount ? "" : "disabled"}>🗑 ${escapeHtml(t("remove_selected", "Remove selected"))}${selCount ? ` (${selCount})` : ""}</button>
           <span style="font-size:11px;color:var(--muted);">${escapeHtml(t("remove_selected_hint", "Tick the meters you want to remove from the configuration."))}</span>
         </div>
         <div class="table-wrap cards-sm">
@@ -2924,7 +2982,7 @@
                 const mfrRaw     = String(row.manufacturer || "").trim();
                 const mfrCompact = compactManufacturer(mfrRaw);
                 const mfrCell    = mfrCompact
-                  ? `<span style="font-size:12px;color:#9eafba;" title="${escapeHtml(mfrRaw)}">${escapeHtml(mfrCompact)}</span>`
+                  ? `<span style="font-size:12px;color:var(--text-soft);" title="${escapeHtml(mfrRaw)}">${escapeHtml(mfrCompact)}</span>`
                   : `<span style="color:var(--muted);">—</span>`;
                 // A wired meter's driver lives in mbus_meters, which
                 // update_meter_in_options() does not search - opening the driver
@@ -2936,7 +2994,7 @@
                   ? `<span style="color:var(--muted);" title="${escapeHtml(t("source_mbus_hint", "Reading from the wired M-Bus polling instance"))}">—</span>`
                   : `<input type="checkbox" data-action="toggle-select-meter" data-id="${escapeHtml(id)}" ${state.selectedRemoval.has(id) ? "checked" : ""} style="cursor:pointer;">`;
                 const actionCell = isWired
-                  ? `<a class="btn" href="#mbus" style="text-decoration:none;">${escapeHtml(t("source_mbus_manage", "Manage in M-Bus"))}</a>`
+                  ? `<a class="btn" href="#mbus">${escapeHtml(t("source_mbus_manage", "Manage in M-Bus"))}</a>`
                   : `<div class="actions">
                       ${row.preview_active === "true" ? `<button class="btn" data-action="cancel-preview" data-id="${escapeHtml(id)}">${escapeHtml(t("cancel_preview", "Cancel preview"))}</button>` : ""}
                       <button class="btn" data-action="open-edit-driver" data-id="${escapeHtml(id)}" data-driver="${escapeHtml(row.driver || "auto")}">${escapeHtml(t("change_driver_btn", "Driver…"))}</button>
@@ -3174,17 +3232,17 @@
 
   // ── ESP event table ───────────────────────────────────────────────────────
   const ESP_COLORS = {
-    summary:            "#00bcd4",
-    summary_15min:      "#0097a7",
-    summary_60min:      "#006064",
-    dropped:            "#f44336",
-    truncated:          "#ff9800",
-    rx_path:            "#9c27b0",
-    suggestion:         "#ff5722",
-    boot:               "#4caf50",
-    busy_ether_changed: "#795548",
-    meter_snapshot:     "#009688",
-    meter_window:       "#3f51b5",
+    summary:            "var(--event-summary)",
+    summary_15min:      "var(--event-summary-15min)",
+    summary_60min:      "var(--event-summary-60min)",
+    dropped:            "var(--event-dropped)",
+    truncated:          "var(--event-truncated)",
+    rx_path:            "var(--event-rx-path)",
+    suggestion:         "var(--event-suggestion)",
+    boot:               "var(--event-boot)",
+    busy_ether_changed: "var(--event-busy-ether)",
+    meter_snapshot:     "var(--event-meter-snapshot)",
+    meter_window:       "var(--event-meter-window)",
   };
   const ESP_ICONS = {
     summary:            "📊",
@@ -3277,15 +3335,15 @@
               const topic      = (row.topic || "").split("/").slice(-3).join("/");
               const rowDevice  = espDeviceFromTopic(row.topic);
               const isActive   = rowDevice && activeSet.has(rowDevice);
-              const activeDot  = isActive ? `<span style="color:#00e5ff;margin-left:3px;font-size:9px;" title="active ESP">●</span>` : "";
+              const activeDot  = isActive ? `<span style="color:var(--indicator-active);margin-left:3px;font-size:9px;" title="active ESP">●</span>` : "";
               const summary    = espEventSummary(row.payload || "", evtype);
               return `
                 <tr>
-                  <td style="white-space:nowrap;color:#9eafba;font-size:11px;">${escapeHtml(timeStr)}</td>
+                  <td style="white-space:nowrap;color:var(--text-soft);font-size:11px;">${escapeHtml(timeStr)}</td>
                   <td style="white-space:nowrap;">
                     <span style="color:${color};font-weight:700;">${icon} ${escapeHtml(evtype)}</span>
                   </td>
-                  <td style="color:#9eafba;font-size:11px;white-space:nowrap;">${escapeHtml(topic)}${activeDot}</td>
+                  <td style="color:var(--text-soft);font-size:11px;white-space:nowrap;">${escapeHtml(topic)}${activeDot}</td>
                   <td style="font-size:12px;word-break:break-word;max-width:420px;">${escapeHtml(summary)}</td>
                 </tr>`;
             }).join("")}
@@ -3416,14 +3474,14 @@
       ${logsTabs()}
       <section class="section">
         <div class="section-head"><h2>${escapeHtml(t("webui_runtime_events", "Runtime events"))}</h2><span>${asArray(data.events).length} ${escapeHtml(t("webui_rows", "rows"))}${logExportLink("events")}</span></div>
-        <div style="margin-bottom:12px;padding:10px 14px;border:1px dashed #2c4555;border-radius:8px;color:#9eafba;font-size:12px;display:grid;gap:6px;">
-          <div><b style="color:#cbd9e1;">${escapeHtml(t("webui_legend", "Legend"))}:</b></div>
+        <div style="margin-bottom:12px;padding:10px 14px;border:1px dashed var(--border-dashed);border-radius:8px;color:var(--text-soft);font-size:12px;display:grid;gap:6px;">
+          <div><b style="color:var(--text-label);">${escapeHtml(t("webui_legend", "Legend"))}:</b></div>
           <div>${escapeHtml(t("raw_legend", "RAW telegram received = raw HEX frame arrived from MQTT."))}</div>
           <div>${escapeHtml(t("candidate_legend", "candidate = meter detected in LISTEN/SEARCH, but not configured in meters[]."))}</div>
           <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:4px;">
-            <span><span style="display:inline-block;width:8px;height:8px;background:#2de36f;border-radius:50%;margin-right:5px;"></span>ok</span>
-            <span><span style="display:inline-block;width:8px;height:8px;background:#f3c84b;border-radius:50%;margin-right:5px;"></span>warn / candidate</span>
-            <span><span style="display:inline-block;width:8px;height:8px;background:#ff646b;border-radius:50%;margin-right:5px;"></span>error</span>
+            <span><span style="display:inline-block;width:8px;height:8px;background:var(--status-ok-bright);border-radius:50%;margin-right:5px;"></span>ok</span>
+            <span><span style="display:inline-block;width:8px;height:8px;background:var(--status-warn-strong);border-radius:50%;margin-right:5px;"></span>warn / candidate</span>
+            <span><span style="display:inline-block;width:8px;height:8px;background:var(--status-bad-strong);border-radius:50%;margin-right:5px;"></span>error</span>
           </div>
         </div>
         ${eventsList(asArray(data.events))}
@@ -3525,32 +3583,32 @@
   function diagConfigSection(cfg, name) {
     const rows = (cfg && Array.isArray(cfg.lines)) ? cfg.lines : [];
     if (!rows.length) return "";
-    const colorFor = st => st === "changed" ? "#f4b850"
-      : st === "default" ? "#9eafba"
-      : st === "set" ? "#5cc8b9" : "#cbd9e1";
+    const colorFor = st => st === "changed" ? "var(--state-changed)"
+      : st === "default" ? "var(--text-soft)"
+      : st === "set" ? "var(--state-set)" : "var(--text-label)";
     const body = rows.map(line => {
       const p = diagConfigParse(line);
       const c = colorFor(p.state);
       return `<tr>` +
-        `<td style="color:#9eafba;padding:2px 6px 2px 0;white-space:nowrap;">${escapeHtml(p.key)}</td>` +
+        `<td style="color:var(--text-soft);padding:2px 6px 2px 0;white-space:nowrap;">${escapeHtml(p.key)}</td>` +
         `<td style="padding:2px 6px;">${escapeHtml(p.value)}</td>` +
         `<td style="text-align:right;padding:2px 0;color:${c};font-size:11px;">${escapeHtml(p.marker)}</td>` +
         `</tr>`;
     }).join("");
-    const radioTag = cfg.radio ? ` <span style="color:#9eafba;font-weight:400;">(${escapeHtml(cfg.radio)})</span>` : "";
+    const radioTag = cfg.radio ? ` <span style="color:var(--text-soft);font-weight:400;">(${escapeHtml(cfg.radio)})</span>` : "";
     const changed = rows.reduce((n, line) => n + (diagConfigParse(line).state === "changed" ? 1 : 0), 0);
     const changedTag = changed > 0
-      ? ` <span style="color:#f4b850;font-weight:400;">(${changed} ${escapeHtml(t("diag_config_changed", "changed"))})</span>`
+      ? ` <span style="color:var(--state-changed);font-weight:400;">(${changed} ${escapeHtml(t("diag_config_changed", "changed"))})</span>`
       : "";
     let openAttr = "";
     try { if (localStorage.getItem(diagConfigOpenKey(name)) === "1") openAttr = " open"; } catch (_) {}
     const key = escapeHtml(diagConfigOpenKey(name));
-    return `<details data-cfg-key="${key}" style="margin-top:12px;"${openAttr}><summary style="cursor:pointer;font-size:12px;color:#9eafba;margin-bottom:4px;list-style:revert;">${escapeHtml(t("diag_config", "Configuration"))}${radioTag}${changedTag}</summary><table style="width:100%;font-size:12px;font-family:ui-monospace,Menlo,Consolas,monospace;margin-top:6px;">${body}</table></details>`;
+    return `<details data-cfg-key="${key}" style="margin-top:12px;"${openAttr}><summary style="cursor:pointer;font-size:12px;color:var(--text-soft);margin-bottom:4px;list-style:revert;">${escapeHtml(t("diag_config", "Configuration"))}${radioTag}${changedTag}</summary><table style="width:100%;font-size:12px;font-family:ui-monospace,Menlo,Consolas,monospace;margin-top:6px;">${body}</table></details>`;
   }
   function diagDeviceCard(device) {
     const notes = diagReasonNotes(device);
     const noteHtml = notes.length
-      ? `<div style="margin-top:10px;display:flex;flex-direction:column;gap:6px;">${notes.map(n => `<div style="font-size:12px;color:#cbd9e1;background:#0e1a23;border:1px dashed #2c4555;border-radius:6px;padding:8px 10px;">${escapeHtml(n)}</div>`).join("")}</div>`
+      ? `<div style="margin-top:10px;display:flex;flex-direction:column;gap:6px;">${notes.map(n => `<div style="font-size:12px;color:var(--text-label);background:var(--surface-inset);border:1px dashed var(--border-dashed);border-radius:6px;padding:8px 10px;">${escapeHtml(n)}</div>`).join("")}</div>`
       : "";
     const kv = [
       [t("diag_frames", "Frames"), String(device.frames || 0)],
@@ -3571,7 +3629,7 @@
           ${diagStatusPill(device.status)}
         </div>
         <table style="width:100%;font-size:13px;">
-          ${kv.map(pair => `<tr><td style="color:#9eafba;padding:2px 0;">${escapeHtml(pair[0])}</td><td style="text-align:right;padding:2px 0;">${escapeHtml(pair[1])}</td></tr>`).join("")}
+          ${kv.map(pair => `<tr><td style="color:var(--text-soft);padding:2px 0;">${escapeHtml(pair[0])}</td><td style="text-align:right;padding:2px 0;">${escapeHtml(pair[1])}</td></tr>`).join("")}
         </table>
         ${diagConfigSection(device.config, device.name)}
         ${noteHtml}
@@ -3581,7 +3639,16 @@
   // Board tiles (Boards tab): one per board the add-on hears, drawn from what
   // the board announces on <board>/diag/settings. Without it the board runs
   // firmware that cannot take settings: the tile is greyed out and says so.
-  function boardTile(d) {
+  // A board that announces no settings and is not behind an ESP-NOW bridge
+  // (the bridge case has its own message).
+  function boardNoSettings(d) {
+    const s = d.settings;
+    return d.via !== "espnow" && (!s || typeof s !== "object" || !s.listen_mode);
+  }
+
+  // grouped: the explanation is shown once above the cards, so the card keeps
+  // only its pill.
+  function boardTile(d, grouped = false) {
     const name = String(d.name || "?");
     const s = d.settings;
     const pending = (state.bsPending || {})[name];
@@ -3614,7 +3681,7 @@
     if (!s || typeof s !== "object" || !s.listen_mode) {
       return `<div class="card board-tile board-tile-off" style="--c:${color}">
         ${head(`<span class="pill muted">${escapeHtml(t("bs_old_fw", "older firmware"))}</span>`)}
-        <p class="hint" style="margin:8px 0 0;">${escapeHtml(t("bs_no_settings", "This board does not announce settings (no diag/settings), so the add-on cannot change them. Rebuild it with the current component."))}</p>
+        ${grouped ? "" : `<p class="hint" style="margin:8px 0 0;">${escapeHtml(t("bs_no_settings", "This board does not announce settings (no diag/settings), so the add-on cannot change them. Rebuild it with the current component."))}</p>`}
       </div>`;
     }
     const lm = s.listen_mode || {};
@@ -3639,7 +3706,7 @@
     const buttons = asArray(lm.options).map(o => {
       const on = o === value;
       const off = unsupported.includes(o) || !!(state.bsPending || {})[name];
-      return `<button class="btn${on ? " primary" : ""}" style="padding:4px 10px;font-size:12px;" data-action="board-set"
+      return `<button class="btn sm${on ? " primary" : ""}" data-action="board-set"
         data-board="${escapeHtml(name)}" data-key="listen_mode" data-value="${escapeHtml(o)}"
         ${off || on ? "disabled" : ""}>${escapeHtml(label(o))}${weak.includes(o) ? " ⚠" : ""}</button>`;
     }).join("");
@@ -3666,7 +3733,7 @@
       const cur = String(spec.value || "");
       const btns = spec.options.map((o) => {
         const on = String(o) === cur;
-        return `<button class="btn${on ? " primary" : ""}" style="padding:4px 10px;font-size:12px;" data-action="board-set"
+        return `<button class="btn sm${on ? " primary" : ""}" data-action="board-set"
           data-board="${escapeHtml(name)}" data-key="${escapeHtml(k)}" data-value="${escapeHtml(String(o))}"
           ${on || pending ? "disabled" : ""}>${escapeHtml(optLabel(spec, String(o)))}</button>`;
       }).join("");
@@ -3690,10 +3757,20 @@
   }
 
   function boardTiles(devices) {
+    const sorted = devices.slice().sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+    // Two or more boards in the same "no settings" state: one banner with the
+    // list instead of the same paragraph on every card.
+    const noSettings = sorted.filter(boardNoSettings);
+    const grouped = noSettings.length >= 2;
+    const banner = grouped
+      ? `<div class="notice" style="margin-bottom:12px;">${escapeHtml(t("bs_no_settings_many", "These boards do not announce settings (no diag/settings), so the add-on cannot change them. Rebuild them with the current component."))}
+          <div style="margin-top:6px;"><strong>${noSettings.map((d) => escapeHtml(String(d.name || "?"))).join(", ")}</strong></div></div>`
+      : "";
     return `<section class="section">
       <div class="section-head"><h2>${escapeHtml(t("bs_title", "Board settings"))}</h2>
         <span class="hint">${escapeHtml(t("bs_apply_restart", "A change restarts the board (about 10 s)."))}</span></div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;">${devices.slice().sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""))).map(boardTile).join("")}</div>
+      ${banner}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;">${sorted.map((d) => boardTile(d, grouped)).join("")}</div>
     </section>`;
   }
 
@@ -3755,7 +3832,7 @@
           </thead>
           <tbody>${rows}</tbody>
         </table>
-        <div style="font-size:11px;color:#7a8a96;margin-top:8px;">
+        <div style="font-size:11px;color:var(--text-note);margin-top:8px;">
           ${escapeHtml(t("diag_gap_caveat", "A gap in the sequence means an event was lost between the ESP and this add-on. It does not identify the radio, MQTT, the network or the subscriber as the cause."))}
         </div>
         <div class="section-head" style="margin-top:18px;"><h2>${escapeHtml(t("diag_per_board", "Per board"))}</h2></div>
@@ -3795,12 +3872,12 @@
     // _esp_payload() based on per-device has_diag + active state.
     const anyDiagActive = !!(esp.any_diag_active);
     const helpNotice = anyDiagActive ? "" : `
-      <div class="notice" style="font-size:11px;color:#9eafba;padding:10px 14px;background:#0e1a23;border:1px dashed #2c4555;border-radius:6px;margin-bottom:14px;display:flex;gap:10px;align-items:flex-start;">
+      <div class="notice" style="font-size:11px;color:var(--text-soft);padding:10px 14px;background:var(--surface-inset);border:1px dashed var(--border-dashed);border-radius:6px;margin-bottom:14px;display:flex;gap:10px;align-items:flex-start;">
         <span style="font-size:16px;flex-shrink:0;">📝</span>
         <div>
-          <strong style="color:#cbd9e1;display:block;margin-bottom:3px;">${escapeHtml(t("esp_diag_required_title", "ESP diagnostics required"))}</strong>
+          <strong style="color:var(--text-label);display:block;margin-bottom:3px;">${escapeHtml(t("esp_diag_required_title", "ESP diagnostics required"))}</strong>
           <div>${escapeHtml(t("esp_diag_required_text", "These events only appear when diagnostic publishing is enabled in your ESP firmware (ESPHome config). If the table is empty even though telegrams arrive, check the ESP's YAML for the diag/* topics."))}</div>
-          <div style="margin-top:4px;color:#7a8a96;">${escapeHtml(t("esp_diag_retained_hint", "ESP activity is detected from wmbus/+/telegram, with wmbus/+/diag/summary as an optional heartbeat. Other retained diag events are log-only."))}</div>
+          <div style="margin-top:4px;color:var(--text-note);">${escapeHtml(t("esp_diag_retained_hint", "ESP activity is detected from wmbus/+/telegram, with wmbus/+/diag/summary as an optional heartbeat. Other retained diag events are log-only."))}</div>
         </div>
       </div>`;
 
@@ -3828,9 +3905,9 @@
   // (webui.py log_export_text). Its own data-action keeps a click from also
   // toggling a clickable section head; the browser follows the link.
   function logExportLink(source) {
-    return `<a class="btn" data-action="log-export" href="api/log-export?source=${encodeURIComponent(source)}" download
+    return `<a class="btn sm" data-action="log-export" href="api/log-export?source=${encodeURIComponent(source)}" download
       title="${escapeHtml(t("log_export_hint", "Downloads this log with meter numbers replaced by 99000001, 99000002, … and keys, serial numbers, IP/MAC addresses and network names masked. Read it before you share it."))}"
-      style="font-size:12px;padding:3px 10px;margin-left:10px;text-decoration:none;">${escapeHtml(t("log_export_btn", "Export (anonymised)"))}</a>`;
+      style="margin-left:10px;">${escapeHtml(t("log_export_btn", "Export (anonymised)"))}</a>`;
   }
 
   // The boards' own ESPHome log (what `esphome logs` shows), from the
@@ -3941,10 +4018,10 @@
       } else {
         input = `<input type="text" value="${escapeHtml(String(cur == null ? "" : cur))}" oninput="window.__cfgSet('${k}', this.value)" style="${inStyle}">`;
       }
-      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid #15222c;">
+      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid var(--border-row);">
           <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
-            <code style="font-size:12px;color:#cfe3ee;">${escapeHtml(k)}</code>
-            ${desc ? `<span style="font-size:11px;color:#9eafba;">${escapeHtml(desc)}</span>` : ""}
+            <code style="font-size:12px;color:var(--text-heading-soft);">${escapeHtml(k)}</code>
+            ${desc ? `<span style="font-size:11px;color:var(--text-soft);">${escapeHtml(desc)}</span>` : ""}
           </div>
           <div style="flex:0 0 auto;text-align:right;">${input}</div>
         </div>`;
@@ -3960,17 +4037,17 @@
     const mainOpts = opts.filter((s) => !s.key.startsWith("mbus_") && !rxKeys.includes(s.key));
     const rxReason = ((state.data || {}).rx_history || {}).reason || "";
     const rxBlock = rxOpts.length
-      ? `<div style="margin-top:18px;border:1px solid #2b4256;border-radius:8px;padding:12px 14px;background:#0e1a22;">
-           <h3 style="margin:0 0 4px;font-size:14px;color:#cfe3ee;">📡 ${escapeHtml(t("cfg_rxhist_section", "RX history and export"))}</h3>
-           <p style="font-size:11px;color:#9eafba;margin:0 0 10px;">${escapeHtml(t("cfg_rxhist_section_note", "For investigating reception. Off by default; decoding does not depend on it."))}</p>
-           ${rxReason ? `<p style="font-size:11px;color:#f3c84b;margin:0 0 10px;">⚠️ ${escapeHtml(t("cfg_rxhist_refused_" + rxReason, "A longer history is refused on this machine."))}</p>` : ""}
+      ? `<div style="margin-top:18px;border:1px solid var(--border-card);border-radius:8px;padding:12px 14px;background:var(--surface-card-esp);">
+           <h3 style="margin:0 0 4px;font-size:14px;color:var(--text-heading-soft);">📡 ${escapeHtml(t("cfg_rxhist_section", "RX history and export"))}</h3>
+           <p style="font-size:11px;color:var(--text-soft);margin:0 0 10px;">${escapeHtml(t("cfg_rxhist_section_note", "For investigating reception. Off by default; decoding does not depend on it."))}</p>
+           ${rxReason ? `<p style="font-size:11px;color:var(--status-warn-strong);margin:0 0 10px;">⚠️ ${escapeHtml(t("cfg_rxhist_refused_" + rxReason, "A longer history is refused on this machine."))}</p>` : ""}
            ${rxOpts.map(field).join("")}
          </div>`
       : "";
     const mbusBlock = mbusOpts.length
-      ? `<div style="margin-top:18px;border:1px solid #2b4256;border-radius:8px;padding:12px 14px;background:#0e1a22;">
-           <h3 style="margin:0 0 4px;font-size:14px;color:#cfe3ee;">🔌 ${escapeHtml(t("cfg_mbus_section", "M-Bus (wired) — separate engine"))}</h3>
-           <p style="font-size:11px;color:#9eafba;margin:0 0 10px;">${escapeHtml(t("cfg_mbus_section_note", "Wired M-Bus only — not for radio dongles."))}</p>
+      ? `<div style="margin-top:18px;border:1px solid var(--border-card);border-radius:8px;padding:12px 14px;background:var(--surface-card-esp);">
+           <h3 style="margin:0 0 4px;font-size:14px;color:var(--text-heading-soft);">🔌 ${escapeHtml(t("cfg_mbus_section", "M-Bus (wired) — separate engine"))}</h3>
+           <p style="font-size:11px;color:var(--text-soft);margin:0 0 10px;">${escapeHtml(t("cfg_mbus_section_note", "Wired M-Bus only — not for radio dongles."))}</p>
            ${mbusOpts.map(field).join("")}
          </div>`
       : "";
@@ -3978,13 +4055,13 @@
     return `
       <section class="section">
         <div class="section-head"><h2>⚙️ ${escapeHtml(t("cfg_title", "Configuration"))}</h2></div>
-        <p style="font-size:12px;color:#9eafba;margin:0 0 10px;">${escapeHtml(t("cfg_intro", "Edit the add-on options here — the same options as the Home Assistant Configuration tab, with an explanation of each. Core options take effect after an add-on restart."))}</p>
+        <p style="font-size:12px;color:var(--text-soft);margin:0 0 10px;">${escapeHtml(t("cfg_intro", "Edit the add-on options here — the same options as the Home Assistant Configuration tab, with an explanation of each. Core options take effect after an add-on restart."))}</p>
         ${mainOpts.map(field).join("")}
         ${rxBlock}
         ${mbusBlock}
         <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
           <button class="btn primary" data-action="save-config">${escapeHtml(t("cfg_save", "Save options"))}</button>
-          <span style="font-size:11px;color:#f3c84b;">⚠️ ${escapeHtml(t("cfg_restart_note", "After saving, restart the add-on (top bar) to apply core options."))}</span>
+          <span style="font-size:11px;color:var(--status-warn-strong);">⚠️ ${escapeHtml(t("cfg_restart_note", "After saving, restart the add-on (top bar) to apply core options."))}</span>
         </div>
       </section>`;
   }
@@ -3995,7 +4072,22 @@
     const cfg = model.cfg || {};
     const mqtt = model.mqtt || {};
     const meta = data.meta || {};
+    const themeMode = loadThemeMode();
+    const themeLabels = {
+      dark: t("theme_dark", "Dark"),
+      light: t("theme_light", "Light"),
+      auto: t("theme_auto", "Auto (system)"),
+      contrast: t("theme_contrast", "High contrast"),
+    };
     return `
+      <section class="section">
+        <div class="section-head"><h2>${escapeHtml(t("theme_title", "Appearance"))}</h2></div>
+        <div class="field" style="max-width:320px;">
+          <label for="theme-select">${escapeHtml(t("theme_label", "Skin"))}</label>
+          <select id="theme-select" onchange="window.__setTheme(this.value)">${THEME_MODES.map(m => `<option value="${m}"${m === themeMode ? " selected" : ""}>${escapeHtml(themeLabels[m])}</option>`).join("")}</select>
+        </div>
+        <p class="hint" style="margin-top:8px;">${escapeHtml(t("theme_hint", "Applies at once and is remembered in this browser. Auto follows the light or dark setting of your system."))}</p>
+      </section>
       <section class="section grid two">
         <div>
           <div class="section-head"><h2>${escapeHtml(t("webui_runtime", "Runtime"))}</h2></div>
@@ -4020,12 +4112,12 @@
       </section>
       <section class="section">
         <div class="section-head"><h2>🩺 ${escapeHtml(t("doctor_title", "Discovery Doctor"))}</h2></div>
-        <p style="font-size:12px;color:#9eafba;margin:0 0 10px;">${escapeHtml(t("doctor_intro", "Telegrams reach the broker but entities do not appear in Home Assistant? Run the checklist — it verifies the broker connection, the discovery prefix, and whether retained discovery configs actually exist on the broker."))}</p>
+        <p style="font-size:12px;color:var(--text-soft);margin:0 0 10px;">${escapeHtml(t("doctor_intro", "Telegrams reach the broker but entities do not appear in Home Assistant? Run the checklist — it verifies the broker connection, the discovery prefix, and whether retained discovery configs actually exist on the broker."))}</p>
         <button class="btn primary" data-action="run-discovery-doctor">${escapeHtml(t("doctor_run_btn", "Run checks"))}</button>
       </section>
       <section class="section">
         <div class="section-head"><h2>⚠️ ${escapeHtml(t("reset_title", "Reset add-on"))}</h2></div>
-        <p style="font-size:12px;color:#9eafba;margin:0 0 10px;">${escapeHtml(t("reset_intro", "Removes ALL configured meters, clears their Home Assistant entities (retained discovery), and wipes runtime state (candidates, ignored list, statistics). The add-on returns to its post-install state. This cannot be undone."))}</p>
+        <p style="font-size:12px;color:var(--text-soft);margin:0 0 10px;">${escapeHtml(t("reset_intro", "Removes ALL configured meters, clears their Home Assistant entities (retained discovery), and wipes runtime state (candidates, ignored list, statistics). The add-on returns to its post-install state. This cannot be undone."))}</p>
         <button class="btn danger" data-action="factory-reset">${escapeHtml(t("reset_btn", "Remove all meters & reset"))}</button>
       </section>
       ${renderConfigForm()}
@@ -4051,18 +4143,18 @@
     const d = dm.data || {};
     const probe = d.probe || null;
     const row = (ok, label, hint, warn = false) => `
-      <div style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid #15222c;">
+      <div style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--border-row);">
         <span style="font-size:15px;line-height:1;">${ok ? "✅" : (warn ? "⚠️" : "❌")}</span>
         <div>
           <div style="font-size:13px;">${escapeHtml(label)}</div>
-          ${!ok && hint ? `<div style="font-size:11px;color:#9eafba;margin-top:2px;">${escapeHtml(hint)}</div>` : ""}
+          ${!ok && hint ? `<div style="font-size:11px;color:var(--text-soft);margin-top:2px;">${escapeHtml(hint)}</div>` : ""}
         </div>
       </div>`;
     let body;
     if (dm.loading) {
-      body = `<p style="color:#9eafba;">${escapeHtml(t("doctor_running", "Probing the broker… (up to ~25 s — the bridge subscribes to the discovery topics)"))}</p>`;
+      body = `<p style="color:var(--text-soft);">${escapeHtml(t("doctor_running", "Probing the broker… (up to ~25 s — the bridge subscribes to the discovery topics)"))}</p>`;
     } else if (dm.error) {
-      body = `<p style="color:#f3c84b;">${escapeHtml(dm.error)}</p>`;
+      body = `<p style="color:var(--status-warn-strong);">${escapeHtml(dm.error)}</p>`;
     } else {
       const haBirth = String((probe || {}).ha_status_topic || "");
       const meters = (probe || {}).meters || [];
@@ -4101,8 +4193,8 @@
       ].join("");
       const samples = probe ? meters.filter(m => m.sample).map(m => `
         <details style="margin-top:6px;">
-          <summary style="cursor:pointer;font-size:11px;color:#9eafba;">${escapeHtml(t("doctor_sample", "Discovery payload sample"))} — ${escapeHtml(m.id)}</summary>
-          <pre class="mono" style="max-height:30vh;overflow:auto;white-space:pre-wrap;word-break:break-all;background:#0b141b;border:1px solid #1d2f3c;border-radius:6px;padding:8px;font-size:10px;">${escapeHtml(m.sample)}</pre>
+          <summary style="cursor:pointer;font-size:11px;color:var(--text-soft);">${escapeHtml(t("doctor_sample", "Discovery payload sample"))} — ${escapeHtml(m.id)}</summary>
+          <pre class="mono" style="max-height:30vh;overflow:auto;white-space:pre-wrap;word-break:break-all;background:var(--surface-deep);border:1px solid var(--border-deep);border-radius:6px;padding:8px;font-size:10px;">${escapeHtml(m.sample)}</pre>
         </details>`).join("") : "";
       body = `${checks}${samples}
         <p style="font-size:11px;color:var(--muted);margin:10px 0 0;">${escapeHtml(t("doctor_rediscover_hint", "Force re-discovery clears the discovery cache (pipeline soft reload); configs republish as each meter's next telegram arrives."))}</p>`;
@@ -4261,9 +4353,9 @@
   // so a change is applied without scrolling down to "Save options".
   function topRestartButton() {
     if (state.route === "settings" && configDirty()) {
-      return `<button class="btn danger" id="top-restart" data-action="save-restart">${escapeHtml(t("save_restart_addon", "SAVE + RESTART ADDON"))}</button>`;
+      return `<button class="btn danger-outline" id="top-restart" data-action="save-restart">${escapeHtml(t("save_restart_addon", "SAVE + RESTART ADDON"))}</button>`;
     }
-    return `<button class="btn danger" id="top-restart" data-action="restart">${escapeHtml(t("webui_restart", "Restart"))}</button>`;
+    return `<button class="btn danger-outline" id="top-restart" data-action="restart">${escapeHtml(t("webui_restart", "Restart"))}</button>`;
   }
 
   function configPayload() {
@@ -4418,7 +4510,7 @@
 
   function presetRow(kind, scope) {
     const chips = (FIELD_PRESETS[kind] || []).map(text => `
-      <button class="btn" type="button" style="padding:2px 8px;font-size:11px;"
+      <button class="btn sm" type="button"
         data-action="append-field-preset" data-kind="${escapeHtml(kind)}"
         data-scope="${escapeHtml(scope)}" data-text="${escapeHtml(text)}"
         title="${escapeHtml(text)}">+ ${escapeHtml(text.split("=")[0])}</button>`).join("");
@@ -4431,17 +4523,17 @@
   function driverFieldsSection(driver, excludeText, scope) {
     const key = String(driver || "").trim().toLowerCase();
     if (!key || key === "auto" || key === "other") {
-      return `<div style="font-size:11px;color:#7d909c;">${escapeHtml(t("driver_fields_pick_driver", "Choose a specific driver to list its fields."))}</div>`;
+      return `<div style="font-size:11px;color:var(--text-driver-note);">${escapeHtml(t("driver_fields_pick_driver", "Choose a specific driver to list its fields."))}</div>`;
     }
     const entry = state.driverFields[key];
     if (!entry) {
       return `<button class="btn" type="button" data-action="load-driver-fields" data-driver="${escapeHtml(key)}">${escapeHtml(t("driver_fields_show", "Show driver fields"))}</button>`;
     }
     if (entry.loading) {
-      return `<div style="font-size:11px;color:#7d909c;">${escapeHtml(t("driver_fields_loading", "Loading fields…"))}</div>`;
+      return `<div style="font-size:11px;color:var(--text-driver-note);">${escapeHtml(t("driver_fields_loading", "Loading fields…"))}</div>`;
     }
     if (entry.error) {
-      return `<div style="font-size:11px;color:#f3a4a4;">${escapeHtml(entry.error)}</div>
+      return `<div style="font-size:11px;color:var(--text-error-soft);">${escapeHtml(entry.error)}</div>
         <button class="btn" type="button" data-action="load-driver-fields" data-driver="${escapeHtml(key)}">${escapeHtml(t("retry", "Retry"))}</button>`;
     }
     const rows = entry.fields.map(field => {
@@ -4459,7 +4551,7 @@
         <tr style="opacity:0.55;">
           <td style="padding:2px 6px;"><input type="checkbox" disabled></td>
           <td class="mono" style="padding:2px 6px;white-space:nowrap;">${escapeHtml(field.name)}</td>
-          <td style="padding:2px 6px;color:#9eafba;">${escapeHtml(field.description || "")} <span style="color:#7d909c;">(${escapeHtml(why)})</span></td>
+          <td style="padding:2px 6px;color:var(--text-soft);">${escapeHtml(field.description || "")} <span style="color:var(--text-driver-note);">(${escapeHtml(why)})</span></td>
         </tr>`;
       }
       // A templated row has no literal name to match, so it counts as excluded
@@ -4477,11 +4569,11 @@
               data-action="toggle-driver-field" data-name="${escapeHtml(pattern)}" data-scope="${escapeHtml(scope)}">
           </td>
           <td class="mono" style="padding:2px 6px;white-space:nowrap;">${escapeHtml(field.name)}</td>
-          <td style="padding:2px 6px;color:#9eafba;">${escapeHtml(field.description || "")}${byGlob ? ` <span style="color:#f3c84b;">${escapeHtml(t("driver_fields_by_pattern", "(excluded by a pattern)"))}</span>` : ""}</td>
+          <td style="padding:2px 6px;color:var(--text-soft);">${escapeHtml(field.description || "")}${byGlob ? ` <span style="color:var(--status-warn-strong);">${escapeHtml(t("driver_fields_by_pattern", "(excluded by a pattern)"))}</span>` : ""}</td>
         </tr>`;
     }).join("");
     return `
-      <div style="max-height:260px;overflow:auto;border:1px solid #24333d;border-radius:6px;">
+      <div style="max-height:260px;overflow:auto;border:1px solid var(--border-table);border-radius:6px;">
         <table style="width:100%;border-collapse:collapse;font-size:11px;">${rows}</table>
       </div>
       <div style="font-size:10px;color:var(--muted);margin-top:3px;">${escapeHtml(t("driver_fields_table_hint", "Unchecked fields get no entity. Rows dimmed by a pattern can only be changed in the field above."))}</div>`;
@@ -4514,10 +4606,10 @@
               // time so live SSE rebuilds repaint it correctly mid-typing.
               const k = editKey;
               const partial = editKeyPartial;
-              const border = k.length === 32 ? "#1e6b3a" : (partial ? "#6b4a1e" : "");
+              const border = k.length === 32 ? "var(--status-ok-edge)" : (partial ? "var(--status-warn-dark-edge)" : "");
               const cnt = k.length === 32 ? "✓ 32" : (k.length > 0 ? `${k.length}/32` : "");
-              const cntColor = k.length === 32 ? "#4df08d" : "#f3c84b";
-              const keyJs = `(function(inp){var v=inp.value.replace(/[^0-9A-Fa-f]/g,'').slice(0,32);inp.value=v;window.__editModalKeySet(v);var cnt=document.getElementById('edit-aes-key-count');var btn=document.getElementById('edit-driver-save');var cmp=document.getElementById('edit-driver-compare');if(v.length===0){inp.style.borderColor='';if(cnt)cnt.textContent='';if(btn)btn.disabled=false;if(cmp)cmp.disabled=false;}else if(v.length===32){inp.style.borderColor='#1e6b3a';if(cnt){cnt.textContent='✓ 32';cnt.style.color='#4df08d';}if(btn)btn.disabled=false;if(cmp)cmp.disabled=false;}else{inp.style.borderColor='#6b4a1e';if(cnt){cnt.textContent=v.length+'/32';cnt.style.color='#f3c84b';}if(btn)btn.disabled=true;if(cmp)cmp.disabled=true;}})(this)`;
+              const cntColor = k.length === 32 ? "var(--status-ok-strong)" : "var(--status-warn-strong)";
+              const keyJs = `(function(inp){var v=inp.value.replace(/[^0-9A-Fa-f]/g,'').slice(0,32);inp.value=v;window.__editModalKeySet(v);var cnt=document.getElementById('edit-aes-key-count');var btn=document.getElementById('edit-driver-save');var cmp=document.getElementById('edit-driver-compare');if(v.length===0){inp.style.borderColor='';if(cnt)cnt.textContent='';if(btn)btn.disabled=false;if(cmp)cmp.disabled=false;}else if(v.length===32){inp.style.borderColor='var(--status-ok-edge)';if(cnt){cnt.textContent='✓ 32';cnt.style.color='var(--status-ok-strong)';}if(btn)btn.disabled=false;if(cmp)cmp.disabled=false;}else{inp.style.borderColor='var(--status-warn-dark-edge)';if(cnt){cnt.textContent=v.length+'/32';cnt.style.color='var(--status-warn-strong)';}if(btn)btn.disabled=true;if(cmp)cmp.disabled=true;}})(this)`;
               return `
             <div style="display:flex;gap:8px;align-items:center;">
               <input id="edit-meter-key" autocomplete="off" maxlength="32" value="${escapeHtml(k)}"
@@ -4547,7 +4639,7 @@
             <div style="margin-top:8px;">${driverFieldsSection(em.driver, em.excludeFields, "edit")}</div>
             <div style="margin-top:12px;display:flex;gap:8px;align-items:center;">
               <button id="edit-driver-compare" class="btn" type="button" data-action="compare-driver" data-id="${escapeHtml(em.id || "")}"${editKeyPartial ? " disabled" : ""}>${escapeHtml(t("compare_btn", "Compare"))}</button>
-              <span style="font-size:11px;color:#9eafba;">${escapeHtml(t("compare_hint", "Choose a driver above, enter the AES key if needed, then compare. Left column = saved/auto driver; right column = selected driver."))}</span>
+              <span style="font-size:11px;color:var(--text-soft);">${escapeHtml(t("compare_hint", "Choose a driver above, enter the AES key if needed, then compare. Left column = saved/auto driver; right column = selected driver."))}</span>
             </div>
             ${renderCompareResult(em.compare)}
           </div>
@@ -4565,8 +4657,8 @@
   // the user judges by values, not by a heuristic score.
   function renderCompareResult(cmp) {
     if (!cmp) return `<div id="edit-driver-compare-result"></div>`;
-    if (cmp.loading) return `<div id="edit-driver-compare-result"><p style="font-size:12px;color:#9eafba;margin:8px 0 0;">${escapeHtml(t("compare_running", "Decoding…"))}</p></div>`;
-    if (cmp.error) return `<div id="edit-driver-compare-result"><p style="font-size:12px;color:#f3c84b;margin:8px 0 0;">${escapeHtml(cmp.error)}</p></div>`;
+    if (cmp.loading) return `<div id="edit-driver-compare-result"><p style="font-size:12px;color:var(--text-soft);margin:8px 0 0;">${escapeHtml(t("compare_running", "Decoding…"))}</p></div>`;
+    if (cmp.error) return `<div id="edit-driver-compare-result"><p style="font-size:12px;color:var(--status-warn-strong);margin:8px 0 0;">${escapeHtml(cmp.error)}</p></div>`;
     const d = cmp.data || {};
     const cur = d.current || {fields: {}};
     const cand = d.candidate || {fields: {}};
@@ -4575,32 +4667,32 @@
     const sameDriver = Boolean(d.same_driver || String(cur.driver || "").toLowerCase() === String(cand.driver || "").toLowerCase());
     if (sameDriver) {
       return `<div id="edit-driver-compare-result">
-        <p style="font-size:12px;color:#9eafba;margin:8px 0 0;">${escapeHtml(t("compare_same_driver", "Both sides use the same driver. Choose a different driver in the Driver field, then click Compare."))}</p>
+        <p style="font-size:12px;color:var(--text-soft);margin:8px 0 0;">${escapeHtml(t("compare_same_driver", "Both sides use the same driver. Choose a different driver in the Driver field, then click Compare."))}</p>
       </div>`;
     }
     const currentLabel = cur.source === "auto"
       ? t("compare_auto", "Auto")
       : t("compare_current", "Saved");
     const keys = Array.from(new Set([...Object.keys(cf), ...Object.keys(df)])).sort();
-    const cell = (obj, k) => (k in obj) ? escapeHtml(String(obj[k])) : `<span style="color:#5b6b76;">—</span>`;
+    const cell = (obj, k) => (k in obj) ? escapeHtml(String(obj[k])) : `<span style="color:var(--text-dash);">—</span>`;
     const rows = keys.map(k => {
       const gain = (k in df) && !(k in cf);
       const diff = (k in cf) && (k in df) && String(cf[k]) !== String(df[k]);
-      const bg = gain ? "background:#0e2a18;" : (diff ? "background:#2a230e;" : "");
+      const bg = gain ? "background:var(--diff-gain-bg);" : (diff ? "background:var(--diff-change-bg);" : "");
       return `<tr style="${bg}"><td style="padding:2px 8px;font-family:monospace;font-size:11px;">${escapeHtml(k)}</td><td style="padding:2px 8px;font-size:11px;">${cell(cf, k)}</td><td style="padding:2px 8px;font-size:11px;">${cell(df, k)}</td></tr>`;
     }).join("");
     return `<div id="edit-driver-compare-result">
       <div class="compare-table-wrap">
         <table style="width:100%;border-collapse:collapse;">
-          <thead><tr style="position:sticky;top:0;background:#0b141b;">
-            <th style="text-align:left;padding:4px 8px;font-size:11px;color:#9eafba;">${escapeHtml(t("compare_field", "Field"))}</th>
-            <th style="text-align:left;padding:4px 8px;font-size:11px;color:#9eafba;">${escapeHtml(currentLabel)}: ${escapeHtml(cur.driver || "")}</th>
-            <th style="text-align:left;padding:4px 8px;font-size:11px;color:#9eafba;">${escapeHtml(t("compare_candidate", "Selected"))}: ${escapeHtml(cand.driver || "")}</th>
+          <thead><tr style="position:sticky;top:0;background:var(--surface-deep);">
+            <th style="text-align:left;padding:4px 8px;font-size:11px;color:var(--text-soft);">${escapeHtml(t("compare_field", "Field"))}</th>
+            <th style="text-align:left;padding:4px 8px;font-size:11px;color:var(--text-soft);">${escapeHtml(currentLabel)}: ${escapeHtml(cur.driver || "")}</th>
+            <th style="text-align:left;padding:4px 8px;font-size:11px;color:var(--text-soft);">${escapeHtml(t("compare_candidate", "Selected"))}: ${escapeHtml(cand.driver || "")}</th>
           </tr></thead>
-          <tbody>${rows || `<tr><td colspan="3" style="padding:6px 8px;font-size:11px;color:#9eafba;">${escapeHtml(t("compare_empty", "Neither driver decoded any field (encrypted without a key?)."))}</td></tr>`}</tbody>
+          <tbody>${rows || `<tr><td colspan="3" style="padding:6px 8px;font-size:11px;color:var(--text-soft);">${escapeHtml(t("compare_empty", "Neither driver decoded any field (encrypted without a key?)."))}</td></tr>`}</tbody>
         </table>
       </div>
-      <p style="font-size:10px;color:#f3c84b;margin:6px 0 0;">⚠️ ${escapeHtml(t("compare_warn", "Green = extra field, amber = different value. More fields does NOT mean correct — verify against the meter's display."))}</p>
+      <p style="font-size:10px;color:var(--status-warn-strong);margin:6px 0 0;">⚠️ ${escapeHtml(t("compare_warn", "Green = extra field, amber = different value. More fields does NOT mean correct — verify against the meter's display."))}</p>
     </div>`;
   }
 
@@ -4649,10 +4741,10 @@
   function renderReportModal() {
     const rm = state.reportModal || {};
     const body = rm.loading
-      ? `<p style="color:#9eafba;">${escapeHtml(t("export_report_loading", "Analyzing telegram…"))}</p>`
+      ? `<p style="color:var(--text-soft);">${escapeHtml(t("export_report_loading", "Analyzing telegram…"))}</p>`
       : rm.error
-        ? `<p style="color:#f3c84b;">${escapeHtml(rm.error)}</p>`
-        : `<pre class="mono" style="max-height:50vh;overflow:auto;white-space:pre-wrap;word-break:break-all;background:#0b141b;border:1px solid #1d2f3c;border-radius:6px;padding:10px;font-size:11px;">${escapeHtml(reportModalText(rm))}</pre>`;
+        ? `<p style="color:var(--status-warn-strong);">${escapeHtml(rm.error)}</p>`
+        : `<pre class="mono" style="max-height:50vh;overflow:auto;white-space:pre-wrap;word-break:break-all;background:var(--surface-deep);border:1px solid var(--border-deep);border-radius:6px;padding:10px;font-size:11px;">${escapeHtml(reportModalText(rm))}</pre>`;
     const anonToggle = rm.reportAnon ? `
             <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin:0 0 8px;cursor:pointer;">
               <input type="checkbox" data-action="toggle-report-anon"${rm.anon ? " checked" : ""}>
@@ -4665,16 +4757,16 @@
             <h2 id="export-report-title">${escapeHtml(rm.undecoded ? t("export_report_unknown_title", "Question about an unknown meter") : t("export_report_title", "wmbusmeters issue report"))} —${escapeHtml(rm.id || "")}</h2>
           </div>
           <div class="modal-body">
-            <p style="font-size:11px;color:#f3c84b;margin:0 0 8px;">⚠️ ${escapeHtml(rm.anon
+            <p style="font-size:11px;color:var(--status-warn-strong);margin:0 0 8px;">⚠️ ${escapeHtml(rm.anon
               ? t("export_report_privacy_anon", "The meter number and common serial/fabrication fields are masked. Review the report before sharing it; the AES key is never included.")
               : t("export_report_privacy", "The telegram contains your meter's serial number. The AES key is never included."))}</p>
-            ${rm.keyUsed ? `<p style="font-size:11px;color:#f3c84b;margin:0 0 8px;">🔓 ${escapeHtml(t("export_report_key_used", "The analysis ran with your configured AES key — if the telegram is encrypted, the report shows meter readings; the key itself is never included."))}</p>` : ""}
-            ${rm.undecoded && rm.report ? `<p style="font-size:12px;color:#9eafba;margin:0 0 8px;">ℹ️ ${escapeHtml(t("export_report_unknown_hint", "No driver knows this meter yet. That is not a bug: ask the add-on author."))}</p>` : ""}
+            ${rm.keyUsed ? `<p style="font-size:11px;color:var(--status-warn-strong);margin:0 0 8px;">🔓 ${escapeHtml(t("export_report_key_used", "The analysis ran with your configured AES key — if the telegram is encrypted, the report shows meter readings; the key itself is never included."))}</p>` : ""}
+            ${rm.undecoded && rm.report ? `<p style="font-size:12px;color:var(--text-soft);margin:0 0 8px;">ℹ️ ${escapeHtml(t("export_report_unknown_hint", "No driver knows this meter yet. That is not a bug: ask the add-on author."))}</p>` : ""}
             ${anonToggle}
             ${body}
           </div>
           <div class="modal-actions">
-            <button class="btn danger" type="button" data-action="close-report-modal">${escapeHtml(t("webui_cancel", "Cancel"))}</button>
+            <button class="btn" type="button" data-action="close-report-modal">${escapeHtml(t("webui_cancel", "Cancel"))}</button>
             ${rm.report ? (() => {
               const issue = `<a class="btn" href="https://github.com/wmbusmeters/wmbusmeters/issues/new" target="_blank" rel="noopener noreferrer">${escapeHtml(t("export_report_open_issue", "Open a new wmbusmeters issue"))}</a>`;
               const ask = `<button class="btn" type="button" data-action="ask-author-report" title="${escapeHtml(t("export_report_ask_hint", "Opens a new question in the add-on's GitHub Discussions with this report filled in. You review it and post it from your own account."))}">${escapeHtml(t("export_report_ask", "Ask the add-on author"))}</button>`;
@@ -4694,9 +4786,9 @@
     const modal = state.modal || {};
     const modalKey = String(modal.key || "");
     const modalKeyPartial = modalKey.length > 0 && modalKey.length !== 32;
-    const modalKeyBorder = modalKey.length === 32 ? "#1e6b3a" : (modalKeyPartial ? "#6b4a1e" : "");
+    const modalKeyBorder = modalKey.length === 32 ? "var(--status-ok-edge)" : (modalKeyPartial ? "var(--status-warn-dark-edge)" : "");
     const modalKeyCount = modalKey.length === 32 ? "✓ 32" : (modalKey.length > 0 ? `${modalKey.length}/32` : "");
-    const modalKeyCountColor = modalKey.length === 32 ? "#4df08d" : "#f3c84b";
+    const modalKeyCountColor = modalKey.length === 32 ? "var(--status-ok-strong)" : "var(--status-warn-strong)";
     // Inline AES key validation script — runs in the same window context.
     // Strips non-hex chars, validates 0 or 32 hex chars, colours input,
     // shows char counter, enables/disables submit and compare buttons.
@@ -4713,13 +4805,13 @@
         if(btn) btn.disabled=false;
         if(cmp) cmp.disabled=false;
       } else if(v.length===32){
-        inp.style.borderColor='#1e6b3a';
-        if(cnt){cnt.textContent='✓ 32';cnt.style.color='#4df08d';}
+        inp.style.borderColor='var(--status-ok-edge)';
+        if(cnt){cnt.textContent='✓ 32';cnt.style.color='var(--status-ok-strong)';}
         if(btn) btn.disabled=false;
         if(cmp) cmp.disabled=false;
       } else {
-        inp.style.borderColor='#6b4a1e';
-        if(cnt){cnt.textContent=v.length+'/32';cnt.style.color='#f3c84b';}
+        inp.style.borderColor='var(--status-warn-dark-edge)';
+        if(cnt){cnt.textContent=v.length+'/32';cnt.style.color='var(--status-warn-strong)';}
         if(btn) btn.disabled=true;
         if(cmp) cmp.disabled=true;
       }
@@ -4758,7 +4850,7 @@
                     <span id="aes-key-count" style="font-size:11px;font-weight:700;min-width:40px;text-align:right;color:${modalKeyCountColor};">${escapeHtml(modalKeyCount)}</span>
                   </div>
                   <div style="font-size:10px;color:var(--muted);margin-top:3px;">${escapeHtml(t("no_aes_key_note", 'key: "" = no key'))} · zero-key: <span class="mono">0000…0000</span></div>
-                  ${modal.aesRequired ? `<div style="font-size:11px;color:#f3c84b;margin-top:6px;">🔐 ${escapeHtml(t("add_aes_warning", "This candidate is encrypted — without the 32-hex AES key it will NOT decode (this is not a bug). You can add it now and enter the key later via the Driver… button. Ask your building manager, the utility company or the meter installer for the key."))}</div>` : ""}
+                  ${modal.aesRequired ? `<div style="font-size:11px;color:var(--status-warn-strong);margin-top:6px;">🔐 ${escapeHtml(t("add_aes_warning", "This candidate is encrypted — without the 32-hex AES key it will NOT decode (this is not a bug). You can add it now and enter the key later via the Driver… button. Ask your building manager, the utility company or the meter installer for the key."))}</div>` : ""}
                 </div>
                 <div class="field">
                   <label for="meter-exclude-fields">
@@ -4795,7 +4887,7 @@
                 <div class="field">
                   <div style="display:flex;gap:8px;align-items:center;">
                     <button id="add-driver-compare" class="btn" type="button" data-action="compare-driver" data-id="${escapeHtml(modal.id || "")}"${modalKeyPartial ? " disabled" : ""}>${escapeHtml(t("compare_btn", "Compare"))}</button>
-                    <span style="font-size:11px;color:#9eafba;">${escapeHtml(t("compare_hint", "Choose a driver above, enter the AES key if needed, then compare. Left column = saved/auto driver; right column = selected driver."))}</span>
+                    <span style="font-size:11px;color:var(--text-soft);">${escapeHtml(t("compare_hint", "Choose a driver above, enter the AES key if needed, then compare. Left column = saved/auto driver; right column = selected driver."))}</span>
                   </div>
                   ${renderCompareResult(modal.compare)}
                 </div>
@@ -4873,7 +4965,7 @@
   // each remembering the last 24 hours. Numbers are shown only next to a
   // yellow or red light; a green one needs no reading.
   const LIGHT_KEYS = ["alive", "radio", "keeps_up", "reception"];
-  const LIGHT_COLOR = {ok: "#2fd3a6", warn: "#f0b03c", bad: "#ff6b6b", none: "#55646f"};
+  const LIGHT_COLOR = {ok: "var(--light-ok)", warn: "var(--light-warn)", bad: "var(--light-bad)", none: "var(--light-none)"};
 
   function boardLightsOf(name) {
     const d = asArray(((state.data || {}).esp_diag || {}).devices).find((x) => x && x.name === name);
@@ -4926,7 +5018,7 @@
     if (!lights || !Object.keys(lights).length) return "";
     return `<g class="flow-lights">${LIGHT_KEYS.map((k, i) => {
       const l = lights[k] || {state: "none"};
-      return `<circle cx="${x - (LIGHT_KEYS.length - 1 - i) * 9}" cy="${y}" r="3.2" fill="${LIGHT_COLOR[l.state] || LIGHT_COLOR.none}"><title>${escapeHtml(lightTitle(k, l))}</title></circle>`;
+      return `<circle cx="${x - (LIGHT_KEYS.length - 1 - i) * 9}" cy="${y}" r="3.2" style="fill:${LIGHT_COLOR[l.state] || LIGHT_COLOR.none}"><title>${escapeHtml(lightTitle(k, l))}</title></circle>`;
     }).join("")}</g>`;
   }
 
@@ -4979,7 +5071,7 @@
     // All bands together (as before) or one band at a time.
     const band = state.reBand || "all";
     const bandSwitch = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${["all", "T1", "C1", "S1"].map((b) =>
-      `<button class="btn${b === band ? " primary" : ""}" style="padding:4px 12px;font-size:12px;" data-action="re-band" data-band="${b}"${b === band ? " disabled" : ""}>${escapeHtml(b === "all" ? t("re_band_all", "All bands") : b)}</button>`).join("")}</div>
+      `<button class="btn sm${b === band ? " primary" : ""}" data-action="re-band" data-band="${b}"${b === band ? " disabled" : ""}>${escapeHtml(b === "all" ? t("re_band_all", "All bands") : b)}</button>`).join("")}</div>
       ${band !== "all" ? `<p class="hint" style="margin:8px 0 0;">${escapeHtml(t("re_band_hint", "Only frames received in {band}, and only the boards that listen to it now. Bands are counted separately from this version on, so typical values for a band need {n} days of the same kind first.", {band, n: x.min_samples || 3}))}</p>` : ""}`;
     const titleCard = `<div class="card"><h2>${escapeHtml(t("re_title", "Radio environment"))}</h2>
         <p class="hint">${escapeHtml(t("re_intro", "How busy the air around your boards is, compared with the same hour on earlier days of the same kind. It changes nothing in reception."))}</p>${bandSwitch}</div>`;
@@ -5039,7 +5131,16 @@
     const hMax = heatVals.length ? heatVals[heatVals.length - 1] : 0;
     const hMed = heatVals.length ? (heatVals.length % 2 ? heatVals[(heatVals.length - 1) / 2]
       : (heatVals[heatVals.length / 2 - 1] + heatVals[heatVals.length / 2]) / 2) : 0;
-    const HC = [[210, 170, 40], [63, 185, 80], [235, 80, 70]];  // min, median, max
+    // Colours come from the skin (--heat-*), read now so a skin change shows
+    // on the next render; the numbers are the fallback if a value is unreadable.
+    const cssRgb = (name, fallback) => {
+      try {
+        const m = /^#([0-9a-f]{6})$/i.exec(getComputedStyle(document.documentElement).getPropertyValue(name).trim());
+        if (m) return [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16));
+      } catch (_) {}
+      return fallback;
+    };
+    const HC = [cssRgb("--heat-min", [210, 170, 40]), cssRgb("--heat-median", [63, 185, 80]), cssRgb("--heat-max", [235, 80, 70])];  // min, median, max
     const mix = (a, b, f) => `rgb(${a.map((c, i) => Math.round(c + (b[i] - c) * f)).join(",")})`;
     const heatColor = v => {
       if (hMax <= hMin) return mix(HC[1], HC[1], 0);
@@ -5051,7 +5152,7 @@
     const heatRows = heat.map((row, wd) => `<div style="font-size:11px;color:var(--muted);">${escapeHtml(days[wd])}</div>` +
       asArray(row).map((v, h) => typeof v === "number"
         ? `<div title="${escapeHtml(`${days[wd]} ${String(h).padStart(2, "0")}:00 · ${v}/h`)}" style="height:14px;border-radius:2px;background:${heatColor(v)};"></div>`
-        : `<div style="height:14px;border-radius:2px;border:1px dashed #2a3a3a;"></div>`).join("")).join("");
+        : `<div style="height:14px;border-radius:2px;border:1px dashed var(--signal-off);"></div>`).join("")).join("");
     const heatCard = `<div class="card">
       <h3>${escapeHtml(t("re_heatmap", "Air density: week × hour"))}</h3>
       <div style="display:grid;grid-template-columns:30px repeat(24,minmax(0,1fr));gap:2px;align-items:center;">${heatRows}</div>
@@ -5143,8 +5244,8 @@
         <div style="display:flex;flex-direction:column;justify-content:space-between;font-size:11px;color:var(--muted);height:80px;text-align:right;min-width:34px;">
           <span>${escapeHtml(String(Math.round(farPeak)))}/h</span><span>0</span></div>
         <div style="flex:1;min-width:0;">
-          <div style="display:flex;align-items:flex-end;gap:2px;height:80px;border-bottom:1px solid #3a4752;">${far.map((v, h) =>
-            `<div title="${escapeHtml(`${String(h).padStart(2, "0")}:00–${String((h + 1) % 24).padStart(2, "0")}:00 · ${v === null ? "—" : v}/h`)}" style="flex:1;border-radius:2px 2px 0 0;background:${typeof v !== "number" ? "transparent" : v >= 0.7 * farPeak ? "#2fd3a6" : "#1d6e58"};height:${typeof v === "number" ? Math.max(2, Math.round(78 * v / farPeak)) : 0}px;"></div>`).join("")}</div>
+          <div style="display:flex;align-items:flex-end;gap:2px;height:80px;border-bottom:1px solid var(--border-rail);">${far.map((v, h) =>
+            `<div title="${escapeHtml(`${String(h).padStart(2, "0")}:00–${String((h + 1) % 24).padStart(2, "0")}:00 · ${v === null ? "—" : v}/h`)}" style="flex:1;border-radius:2px 2px 0 0;background:${typeof v !== "number" ? "transparent" : v >= 0.7 * farPeak ? "var(--status-ok-flow)" : "var(--bar-far-dim)"};height:${typeof v === "number" ? Math.max(2, Math.round(78 * v / farPeak)) : 0}px;"></div>`).join("")}</div>
           <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px;">${[0, 3, 6, 9, 12, 15, 18, 21].map((h) => `<span>${String(h).padStart(2, "0")}</span>`).join("")}<span>24</span></div>
         </div>
       </div>
@@ -5215,7 +5316,7 @@
           : `<span class="pill muted">${escapeHtml(t("xdrv_not_nda", "In backups"))}</span>`}</td>
         <td>${status}</td>
         <td>${meters}</td>
-        <td><button class="btn" data-action="xdrv-delete" data-name="${escapeHtml(f.name)}"${state.xdrvBusy ? " disabled" : ""}>${escapeHtml(t("xdrv_delete", "Remove"))}</button></td>
+        <td><button class="btn danger" data-action="xdrv-delete" data-name="${escapeHtml(f.name)}"${state.xdrvBusy ? " disabled" : ""}>${escapeHtml(t("xdrv_delete", "Remove"))}</button></td>
       </tr>`;
     }).join("");
     return `<div class="xdrv-page">
@@ -5819,7 +5920,7 @@
     const isOpen = (k, dflt) => (k in opened ? !!opened[k] : dflt);
     const runState = String((mbus.runtime || {}).state || "unknown");
     const runMeta = on ? (MBUS_HEALTH[runState] || MBUS_HEALTH.unknown) : MBUS_HEALTH.disabled;
-    const C = {done: "#9ad94a", active: "#4aa3ff", locked: "#7d8a96", warn: "#f0b03c"};
+    const C = {done: "var(--mbus-step-done)", active: "var(--mbus-step-active)", locked: "var(--mbus-step-locked)", warn: "var(--mbus-step-warn)"};
     const step = (n, k, st, title, pill, body, dflt) => {
       const open = isOpen(k, dflt);
       return `<div class="mbus-step mbus-step-${st}" style="--c:${C[st]}">

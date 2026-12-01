@@ -5,6 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
     <title>wMBus MQTT Bridge</title>
+    <script>
+      // Skin is set before the first paint, so there is no flash of the wrong
+      // colours. Keep in sync with applyTheme() in assets/app.js.
+      (function () {
+        var mode = "dark";
+        try { mode = window.localStorage.getItem("wmbus-webui-theme") || "dark"; } catch (e) {}
+        var theme = mode;
+        if (mode === "auto") {
+          var light = false;
+          try { light = window.matchMedia("(prefers-color-scheme: light)").matches; } catch (e) {}
+          theme = light ? "light" : "dark";
+        }
+        if (theme !== "light" && theme !== "contrast") theme = "dark";
+        document.documentElement.setAttribute("data-theme", theme);
+      })();
+    </script>
     <link rel="stylesheet" href="assets/app.css">
   </head>
   <body>
