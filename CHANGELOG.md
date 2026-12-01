@@ -1,3 +1,17 @@
+## 1.6.30
+
+### Added
+- skins - dark, light, auto and high contrast (187663a)
+- menu icons, one button system, one banner for boards without settings (5e72e61)
+
+### Changed
+- merge near-identical colour shades (c36264e)
+- every colour goes through a CSS variable (aca318b)
+
+### Fixed
+- red cross on the English flag, a cog for Settings (9214a07)
+- sort arrows larger and brighter, hint set apart (290a5ef)
+
 ## 1.6.29
 
 ### Added
