@@ -17,6 +17,7 @@ bridge_ledger's jq equivalents, not with the json module defaults.
 from __future__ import annotations
 
 import fnmatch
+import os
 import re
 import subprocess
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -34,6 +35,11 @@ _DIGITS = re.compile(r"[0-9]+")
 _NEG_DIGITS = re.compile(r"-[0-9]+")
 _DRIVER = re.compile(r"[a-z0-9_]+")
 _TEMPLATED = re.compile(r"\{.*\}")
+# A field name in `wmbusmeters --listfields` output (same as webui.py and
+# 08-discovery-helpers.sh): a word, possibly with {…} templates. The warnings
+# and "-- …" notes wmbusmeters prints on the same stream do not match.
+_LISTED_FIELD = re.compile(r"[A-Za-z0-9_]*(?:\{[^{}]+\}[A-Za-z0-9_]*)*")
+_ALNUM = re.compile(r"[A-Za-z0-9]")
 
 
 # ── helpers shared with bash ────────────────────────────────────────────────
@@ -181,6 +187,7 @@ class Config:
         self.seen_file = env.get("STATUS_SEEN_FILE", "")
         self.rssi_max_age_s = int(env.get("RSSI_MAX_AGE_S", "300") or 300)
         self.wmbusmeters_bin = env.get("WMBUSMETERS_BIN", "/usr/bin/wmbusmeters")
+        self.ext_drivers_dir = env.get("EXT_DRIVERS_DIR", "")
 
 
 class Discovery:
@@ -244,9 +251,17 @@ class Discovery:
         self.catalog[driver] = entries
         if not driver or driver in ("auto", "unknown") or not _DRIVER.fullmatch(driver):
             return entries
+        cmd = [self.cfg.wmbusmeters_bin]
+        if driver.startswith("external_"):
+            # A user's driver is known only through --driversdir, given before
+            # --listfields; only an accepted copy.
+            d = self.cfg.ext_drivers_dir
+            if not d or not os.path.isfile(os.path.join(d, f"{driver}.xmq")):
+                return entries
+            cmd.append(f"--driversdir={d}")
+        cmd.append(f"--listfields={driver}")
         try:
-            out = subprocess.run([self.cfg.wmbusmeters_bin, f"--listfields={driver}"],
-                                 capture_output=True, timeout=10).stdout
+            out = subprocess.run(cmd, capture_output=True, timeout=10).stdout
         except (OSError, subprocess.SubprocessError):
             return entries
         for raw in out.decode("utf-8", "surrogateescape").split("\n"):
@@ -255,7 +270,7 @@ class Discovery:
                 continue
             name, sep, rest = line.partition("  ")
             desc = rest.lstrip(" \t\n\v\f\r") if sep else ""
-            if not name:
+            if not (_LISTED_FIELD.fullmatch(name) and _ALNUM.search(name)):
                 continue
             entries[name] = desc.replace('"', "").replace("\\", "")
         return entries

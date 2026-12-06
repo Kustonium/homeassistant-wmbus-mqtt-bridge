@@ -2010,7 +2010,7 @@ def update_options_for_search(expected: str, tolerance: str, enabled: bool = Tru
 # description written by the driver author. The decoder binary is pinned by the
 # Dockerfile, so a driver's catalog cannot change while the container runs and a
 # process-lifetime cache is enough.
-DRIVER_FIELDS_CACHE: dict[str, list[dict]] = {}
+DRIVER_FIELDS_CACHE: dict[object, list[dict]] = {}
 
 # Every driver's catalog opens with the same ten universal fields, and none of
 # them can become a Home Assistant entity here. Marking them is what keeps the
@@ -2046,6 +2046,16 @@ NON_ENTITY_FIELDS: dict[str, str] = {
 }
 
 
+# A field name in `wmbusmeters --listfields` output. Checked on wmbusmeters
+# 3.1.1 (2026-12-06): all 2777 names of the 131 built-in drivers match; the
+# warnings and "-- …" notes it prints on the same stream do not.
+LISTED_FIELD_NAME_RE = re.compile(r"[A-Za-z0-9_]*(?:\{[^{}]+\}[A-Za-z0-9_]*)*")
+
+
+def is_listed_field_name(name: str) -> bool:
+    return bool(LISTED_FIELD_NAME_RE.fullmatch(name)) and bool(re.search(r"[A-Za-z0-9]", name))
+
+
 def driver_fields(driver: str) -> tuple[bool, list[dict], str]:
     """Return (ok, [{"name":…, "description":…}], error) for one driver."""
     driver = (driver or "").strip()
@@ -2064,13 +2074,26 @@ def driver_fields(driver: str) -> tuple[bool, list[dict], str]:
                     names.append(fld[0])
         return True, [{"name": n, "description": "", "no_entity": NON_ENTITY_FIELDS.get(n.lower(), "")}
                       for n in names], ""
-    if driver in DRIVER_FIELDS_CACHE:
-        return True, DRIVER_FIELDS_CACHE[driver], ""
+    cmd = [WMBUSMETERS_BIN]
+    cache_key: object = driver
+    if driver.startswith("external_"):
+        # A user's driver is known to wmbusmeters only through --driversdir,
+        # given before --listfields (same as for --analyze); without it the
+        # answer is "No such driver" and the list stays empty. Only an
+        # accepted copy. The user can replace the file while the container
+        # runs, so the cache is keyed by its modification time.
+        xmq = EXT_DRIVERS_DIR / f"{driver}.xmq"
+        try:
+            mtime = xmq.stat().st_mtime_ns
+        except OSError:
+            return False, [], f"No such driver {driver}"
+        cmd.append(f"--driversdir={EXT_DRIVERS_DIR}")
+        cache_key = (driver, mtime)
+    if cache_key in DRIVER_FIELDS_CACHE:
+        return True, DRIVER_FIELDS_CACHE[cache_key], ""
+    cmd.append(f"--listfields={driver}")
     try:
-        proc = subprocess.run(
-            [WMBUSMETERS_BIN, f"--listfields={driver}"],
-            capture_output=True, text=True, timeout=10,
-        )
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
     except FileNotFoundError:
         return False, [], "wmbusmeters binary not available"
     except subprocess.TimeoutExpired:
@@ -2084,7 +2107,11 @@ def driver_fields(driver: str) -> tuple[bool, list[dict], str]:
         # may contain single spaces, so split on the first double space only.
         parts = re.split(r"\s{2,}", stripped, maxsplit=1)
         name = parts[0].strip()
-        if not name:
+        # wmbusmeters prints warnings about a driver (e.g. a calculated field
+        # it cannot parse, or "No such driver") and driver notes ("-- …") on
+        # stdout too. A field name is a word, possibly with {…} templates
+        # (consumption_{storage_counter - 1 counter}_m3).
+        if not is_listed_field_name(name):
             continue
         fields.append({
             "name": name,
@@ -2094,7 +2121,7 @@ def driver_fields(driver: str) -> tuple[bool, list[dict], str]:
     if not fields:
         # An unknown driver prints nothing useful; do not cache that.
         return False, [], (proc.stderr or "").strip() or f"No fields reported for driver {driver}"
-    DRIVER_FIELDS_CACHE[driver] = fields
+    DRIVER_FIELDS_CACHE[cache_key] = fields
     return True, fields, ""
 
 
