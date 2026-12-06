@@ -118,6 +118,18 @@ load_field_catalog() {
   [[ -z "${FIELD_CATALOG_LOADED[${driver}]+x}" ]] || return 0
   FIELD_CATALOG_LOADED["${driver}"]=1
 
+  # A user's driver is known to wmbusmeters only through --driversdir, given
+  # before --listfields; only an accepted copy (same as wmbus_discovery.py).
+  local -a cmd=("${WMBUSMETERS_BIN}")
+  if [[ "${driver}" == external_* ]]; then
+    [[ -n "${EXT_DRIVERS_DIR:-}" && -f "${EXT_DRIVERS_DIR}/${driver}.xmq" ]] || return 0
+    cmd+=("--driversdir=${EXT_DRIVERS_DIR}")
+  fi
+  cmd+=("--listfields=${driver}")
+
+  # A field name is a word, possibly with {…} templates; the warnings and
+  # "-- …" notes wmbusmeters prints on the same stream do not match.
+  local name_re='^[A-Za-z0-9_]*(\{[^{}]+\}[A-Za-z0-9_]*)*$'
   local line name desc
   # --listfields prints "<padding><name><2+ spaces><description>". The split is
   # done with bash parameter expansion rather than sed: the add-on image is
@@ -134,13 +146,13 @@ load_field_catalog() {
       desc="${line#"${name}"}"
       desc="${desc#"${desc%%[![:space:]]*}"}"
     fi
-    [[ -n "${name}" ]] || continue
+    [[ "${name}" =~ ${name_re} && "${name}" =~ [A-Za-z0-9] ]] || continue
     # Quotes and backslashes would land inside a Jinja string literal in the
     # Discovery payload; drop them rather than escape through two layers.
     desc="${desc//\"/}"
     desc="${desc//\\/}"
     FIELD_CATALOG["${driver}|${name}"]="${desc}"
-  done < <(timeout 10 "${WMBUSMETERS_BIN}" "--listfields=${driver}" 2>/dev/null || true)
+  done < <(timeout 10 "${cmd[@]}" 2>/dev/null || true)
 }
 
 # Description for one decoded field, or empty. Memoised per driver+field so the
