@@ -1184,6 +1184,7 @@ def external_driver_matches(decode: bool = True) -> dict:
 # ---------------------------------------------------------------------------
 import radio_env as _re  # noqa: E402
 import board_lights as _bl  # noqa: E402
+import esp_yaml as _ey  # noqa: E402
 
 BOARD_LIGHTS_FILE = Path(os.environ.get("BOARD_LIGHTS_FILE", str(BASE / "board_lights_hours.json")))
 BOARD_LIGHTS_NOW_FILE = Path(os.environ.get("BOARD_LIGHTS_NOW_FILE", str(RUNTIME / "status_board_lights_now.json")))
@@ -6096,6 +6097,22 @@ class Handler(BaseHTTPRequestHandler):
             decode = (params.get('decode') or ['1'])[0].strip().lower() not in ('0', 'false', 'no')
             payload = external_driver_matches(decode)
             self._send_json(200 if payload.get("ok") else 404, payload)
+            return
+        # Board YAML generator (#esp-yaml): read-only, nothing is written.
+        if path.endswith('/api/esp-yaml/generate'):
+            choices = {k: (v[0] if v else '') for k, v in params.items()}
+            try:
+                self._send_json(200, _ey.generate(choices))
+            except _ey.GeneratorError as exc:
+                self._send_json(400, {"ok": False, "message": str(exc)})
+            except (OSError, ValueError) as exc:
+                self._send_json(500, {"ok": False, "message": f"generator unavailable: {exc}"})
+            return
+        if path.endswith('/api/esp-yaml'):
+            try:
+                self._send_json(200, _ey.catalog())
+            except (OSError, ValueError) as exc:
+                self._send_json(500, {"ok": False, "message": f"generator unavailable: {exc}"})
             return
         if path.endswith('/api/radio-env'):
             band = (params.get('band') or ['all'])[0].strip().upper()

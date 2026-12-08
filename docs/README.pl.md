@@ -508,6 +508,28 @@ podpowiedzią przy tych, gdzie jest wyłączony. Liczby są trzymane per płytka
 i godzina przez 15 dni w `/data/radio_env_hours.json` (kilka KB). Tylko
 wyświetlanie: niczego nie zmienia w odbiorze.
 
+### Zakładka YAML płytki (YAML PŁYTKI)
+
+Składa konfigurację ESPHome dla nowej płytki odbiornika. Wybierz płytkę, nazwę
+urządzenia, tryb nasłuchu, ile diagnostyki ma wysyłać i język jej logu, potem
+**Generuj**. Skopiuj wynik do ESPHome w Home Assistant (albo pobierz plik),
+sprawdź i wgraj. Dodatek niczego za Ciebie nie zapisuje.
+
+- Płytki i każda dozwolona wartość pochodzą z samego komponentu, z wydania
+  podanego w zakładce; wygenerowany YAML jest przypięty do tego wydania, więc
+  nic, co zakładka proponuje, nie może być nieznane firmware, które go skompiluje.
+- Wi-Fi i MQTT zostają wpisami `!secret`; zakładka podaje nazwy, których
+  potrzebuje Twój `secrets.yaml` w ESPHome.
+- „Dodaj przyczynę restartu, czas pracy i wolną pamięć” (domyślnie włączone)
+  dodaje encje ESPHome `debug` i `uptime`, żeby niespodziewany restart dało się
+  wyjaśnić z Home Assistant.
+- **Własna płytka (składak)** na końcu listy płytek jest dla płytki spoza
+  gotowych zestawów. Generuje tylko część radiową (MQTT, czas, SPI i
+  `wmbus_radio`), opartą na zestawie wybranego układu radiowego. Najpierw utwórz
+  bazę w ESPHome (New device: płytka, Wi-Fi, API, OTA), wpisz piny, do których
+  podłączony jest moduł radiowy, wklej wynik na koniec tego YAML i naciśnij
+  **Validate**: ESPHome sprawdzi piny względem Twojego ESP32.
+
 ### Zakładka Płytki (dawniej Diagnostyka)
 
 Na górze kafelek każdej płytki z ustawieniami, które płytka pozwala zmieniać z

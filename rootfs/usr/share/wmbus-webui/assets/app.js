@@ -15,6 +15,7 @@
     ["esp-logs", "nav_esp_logs", "esp-logs"],
     ["radio-env", "nav_radio_env", "radio-env"],
     ["diagnostics", "nav_diagnostics", "diagnostics"],
+    ["esp-yaml", "nav_esp_yaml", "esp-yaml"],
     ["settings", "nav_settings", "settings"],
     ["about", "nav_about", "about"],
   ];
@@ -31,6 +32,7 @@
     "radio-env": '<circle cx="12" cy="12" r="1.5"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13"/>',
     diagnostics: '<rect x="6" y="6" width="12" height="12" rx="1.5"/><rect x="10" y="10" width="4" height="4"/><path d="M9.5 3v3M14.5 3v3M9.5 18v3M14.5 18v3M3 9.5h3M3 14.5h3M18 9.5h3M18 14.5h3"/>',
     drivers: '<path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/>',
+    "esp-yaml": '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10.5 12l-2 2 2 2M14.5 12l2 2-2 2"/>',
     settings: '<path d="M18.6 9.6 L21.3 10.2 L21.3 13.8 L18.6 14.4 L18.3 15.0 L19.9 17.3 L17.3 19.9 L15.0 18.3 L14.4 18.6 L13.8 21.3 L10.2 21.3 L9.6 18.6 L9.0 18.3 L6.7 19.9 L4.1 17.3 L5.7 15.0 L5.4 14.4 L2.7 13.8 L2.7 10.2 L5.4 9.6 L5.7 9.0 L4.1 6.7 L6.7 4.1 L9.0 5.7 L9.6 5.4 L10.2 2.7 L13.8 2.7 L14.4 5.4 L15.0 5.7 L17.3 4.1 L19.9 6.7 L18.3 9.0Z" stroke-linejoin="round"/><circle cx="12" cy="12" r="3"/>',
     about: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
   };
@@ -183,6 +185,12 @@
     xdrv: null,
     xdrvLoading: false,
     xdrvBusy: false,
+    // Board YAML generator (api/esp-yaml): catalog, the form, the last result.
+    ey: null,
+    eyLoading: false,
+    eyForm: null,
+    eyResult: null,
+    eyBusy: false,
     xdrvNotNda: false,
     // api/drivers/matches: with trial decodes for the Drivers tab, and the
     // id -> driver names map (refreshed once a minute) for the RX pills.
@@ -6106,6 +6114,138 @@
     </div>`;
   }
 
+  // Board YAML generator. The boards and allowed values come from the
+  // component's manifest (api/esp-yaml), the YAML itself is built by the
+  // backend (esp_yaml.py); this page only holds the form and shows the result.
+  async function loadEspYaml() {
+    if (state.eyLoading || state.ey) return;
+    state.eyLoading = true;
+    try {
+      const response = await fetch("api/esp-yaml", {cache: "no-store"});
+      state.ey = response.ok ? await response.json() : {error: true};
+    } catch (_) {
+      state.ey = {error: true};
+    } finally {
+      state.eyLoading = false;
+      render();
+    }
+  }
+
+  function eyFormFor(preset) {
+    const d = (preset && preset.defaults) || {};
+    return {
+      preset: preset ? preset.id : "",
+      devicename: preset ? preset.devicename : "",
+      friendly_name: preset ? preset.friendly_name : "",
+      listen_mode: d.listen_mode || "",
+      diagnostic_mode: d.diagnostic_mode || "",
+      log_language: d.log_language || "",
+      health: true,
+    };
+  }
+
+  // Own (DIY) board: only the radio half is generated, built on the preset of
+  // the same chip; the pins are typed in. Empty optional pins are left out,
+  // empty module options keep the preset's value.
+  function eyCustomFormFor(chip) {
+    const custom = state.ey?.custom || {};
+    const name = custom[chip] ? chip : Object.keys(custom)[0];
+    const c = custom[name] || {};
+    const tpl = asArray(state.ey?.presets).find(p => p.id === c.template);
+    const form = {...eyFormFor(tpl), preset: "custom", radio_type: name || ""};
+    delete form.devicename;
+    delete form.friendly_name;
+    for (const p of [...asArray(c.spi_pins), ...asArray(c.pins)]) form[p.name] = "";
+    for (const k of Object.keys(c.module_options || {})) form[k] = "";
+    return form;
+  }
+
+  async function generateEspYaml() {
+    if (state.eyBusy || !state.eyForm) return;
+    state.eyBusy = true;
+    render();
+    try {
+      const q = new URLSearchParams();
+      for (const [k, v] of Object.entries(state.eyForm)) q.set(k, k === "health" ? (v ? "1" : "0") : String(v || ""));
+      const response = await fetch(`api/esp-yaml/generate?${q.toString()}`, {cache: "no-store"});
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.ok === false) throw new Error(result.message || `HTTP ${response.status}`);
+      state.eyResult = result;
+    } catch (error) {
+      state.eyResult = null;
+      toast(error.message, true);
+    } finally {
+      state.eyBusy = false;
+      render();
+    }
+  }
+
+  function espYamlPage() {
+    const x = state.ey || {};
+    if (x.error || !Array.isArray(x.presets) || !x.presets.length) {
+      return `<div class="card"><p>${escapeHtml(t("ey_load_failed", "Could not load the board presets."))}</p></div>`;
+    }
+    if (!state.eyForm) state.eyForm = eyFormFor(x.presets[0]);
+    const f = state.eyForm;
+    const opts = x.options || {};
+    const sel = (field, choices, cur) => `<select id="ey-${field}" data-ey-field="${field}">${choices.map(c =>
+      `<option value="${escapeHtml(String(c))}"${String(c) === String(cur) ? " selected" : ""}>${escapeHtml(String(c))}</option>`).join("")}</select>`;
+    const custom = x.custom || {};
+    const hasCustom = Object.keys(custom).length > 0;
+    const presetSel = `<select id="ey-preset" data-ey-field="preset">${x.presets.map(p =>
+      `<option value="${escapeHtml(p.id)}"${p.id === f.preset ? " selected" : ""}>${escapeHtml(p.label)}</option>`).join("")}${hasCustom
+      ? `<option value="custom"${f.preset === "custom" ? " selected" : ""}>${escapeHtml(t("ey_custom", "Own board (DIY) - radio part only"))}</option>` : ""}</select>`;
+    const field = (id, label, input) => `<div class="field"><label for="ey-${id}">${escapeHtml(label)}</label>${input}</div>`;
+    const isCustom = f.preset === "custom" && hasCustom;
+    const chip = isCustom ? (custom[f.radio_type] || {}) : {};
+    const pinInput = p => field(p.name, `${p.name} - ${p.required ? t("ey_pin_required", "required") : t("ey_pin_optional", "optional, leave empty if not wired")}`,
+      `<input id="ey-${p.name}" data-ey-field="${p.name}" maxlength="8" placeholder="${escapeHtml(p.example || "")}" value="${escapeHtml(f[p.name] || "")}">`);
+    const moduleSel = (name, meta) => `<select id="ey-${name}" data-ey-field="${name}"><option value="">${escapeHtml(t("ey_default", "default: {value}", {value: String(meta.default)}))}</option>${asArray(meta.choices).map(c =>
+      `<option value="${escapeHtml(String(c))}"${String(c) === String(f[name]) ? " selected" : ""}>${escapeHtml(String(c))}</option>`).join("")}</select>`;
+    const customFields = isCustom ? `
+        <ol class="hint">
+          <li>${escapeHtml(t("ey_custom_step1", "In ESPHome create a new device for your ESP32 (New device). It gives you the base: board, Wi-Fi, API and OTA."))}</li>
+          <li>${escapeHtml(t("ey_custom_step2", "Type in the pins your radio module is wired to, generate and paste the result at the end of that YAML."))}</li>
+          <li>${escapeHtml(t("ey_custom_step3", "Press Validate in ESPHome. It checks the pins against your ESP32 before anything is installed."))}</li>
+        </ol>
+        <div class="form-grid">
+          ${field("radio_type", t("ey_radio_type", "Radio chip"), sel("radio_type", Object.keys(custom), f.radio_type))}
+          ${asArray(chip.spi_pins).map(pinInput).join("")}
+          ${asArray(chip.pins).map(pinInput).join("")}
+          ${Object.entries(chip.module_options || {}).map(([name, meta]) => field(name, name, moduleSel(name, meta))).join("")}
+        </div>` : "";
+    const r = state.eyResult;
+    const result = r ? `<div class="card">
+        <p class="hint">${escapeHtml(t("ey_secrets", "Your ESPHome secrets.yaml needs these entries:"))}
+          ${(r.secrets || []).map(s => `<code>${escapeHtml(s)}</code>`).join(" ")}</p>
+        <div class="actions" style="margin:8px 0;">
+          <button class="btn primary" data-action="ey-copy">${escapeHtml(t("ey_copy", "Copy"))}</button>
+          <button class="btn" data-action="ey-download">${escapeHtml(t("ey_download", "Download"))} <code>${escapeHtml(r.filename || "")}</code></button>
+        </div>
+        <textarea readonly spellcheck="false" rows="28" style="width:100%;font-family:var(--mono, monospace);font-size:12px;">${escapeHtml(r.yaml || "")}</textarea>
+      </div>` : "";
+    return `<div class="card"><h2>${escapeHtml(t("ey_title", "Board YAML"))}</h2>
+        <p class="hint">${escapeHtml(t("ey_intro", "Builds an ESPHome configuration for a new receiver board from the component's own board presets. Copy it into ESPHome in Home Assistant, check it and install it. Nothing is written for you."))}</p>
+        <p class="hint">${escapeHtml(t("ey_pinned", "The YAML uses component version {tag}, the one these presets come from.", {tag: x.tag || "?"}))}</p>
+        <div class="form-grid">
+          ${field("preset", t("ey_board", "Board"), presetSel)}
+          ${isCustom ? "" : `${field("devicename", `${t("ey_devicename", "Device name (ESPHome)")} - ${t("ey_devicename_hint", "lowercase letters, digits and -")}`,
+            `<input id="ey-devicename" data-ey-field="devicename" maxlength="31" pattern="[a-z0-9][a-z0-9-]*" value="${escapeHtml(f.devicename || "")}">`)}
+          ${field("friendly_name", t("ey_friendly_name", "Display name"),
+            `<input id="ey-friendly_name" data-ey-field="friendly_name" maxlength="120" value="${escapeHtml(f.friendly_name || "")}">`)}`}
+          ${opts.listen_mode ? field("listen_mode", t("ey_listen_mode", "Listen mode"), sel("listen_mode", opts.listen_mode.choices || [], f.listen_mode)) : ""}
+          ${opts.diagnostic_mode ? field("diagnostic_mode", t("ey_diagnostic_mode", "Diagnostics"), sel("diagnostic_mode", opts.diagnostic_mode.choices || [], f.diagnostic_mode)) : ""}
+          ${opts.log_language ? field("log_language", t("ey_log_language", "Board log language"), sel("log_language", opts.log_language.choices || [], f.log_language)) : ""}
+        </div>${customFields}
+        <label style="display:flex;gap:8px;align-items:center;margin:10px 0;">
+          <input type="checkbox" data-ey-field="health"${f.health ? " checked" : ""}> ${escapeHtml(t("ey_health", "Add restart reason, uptime and free memory"))}
+        </label>
+        <div class="actions">
+          <button class="btn primary" data-action="ey-generate"${state.eyBusy ? " disabled" : ""}>${escapeHtml(t("ey_generate", "Generate"))}</button>
+        </div>
+      </div>${result}`;
+  }
+
   function renderRoute() {
     if (state.loading && !state.data) {
       return `
@@ -6160,6 +6300,12 @@
         return shell(radioEnvPage());
       case "diagnostics":
         return shell(espDiagPage());
+      case "esp-yaml":
+        if (!state.ey) {
+          loadEspYaml();
+          return shell(`<div class="card"><p>${escapeHtml(t("webui_loading", "Loading..."))}</p></div>`);
+        }
+        return shell(espYamlPage());
       case "settings":
         return shell(settingsPage());
       case "about":
@@ -6265,6 +6411,27 @@
     const target = event.target.closest("[data-action]");
     if (!target) return;
     const action = target.dataset.action;
+
+    if (action === "ey-generate") {
+      await generateEspYaml();
+      return;
+    }
+    if (action === "ey-copy") {
+      if (state.eyResult && await copyToClipboard(state.eyResult.yaml || "")) toast(t("ey_copied", "YAML copied."));
+      return;
+    }
+    if (action === "ey-download") {
+      if (!state.eyResult) return;
+      const blob = new Blob([state.eyResult.yaml || ""], {type: "text/yaml;charset=utf-8"});
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = state.eyResult.filename || "board.yaml";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      return;
+    }
 
     if (action === "language") {
       const lang = target.dataset.lang || "";
@@ -7276,6 +7443,29 @@
       }
     }
   });
+
+  // Board YAML form: every field is kept in state, so a live re-render of the
+  // page cannot reset it. A new board resets the form to that board's values,
+  // and any change drops the previous result, which no longer matches.
+  function eyFieldChanged(event) {
+    const el = event.target.closest && event.target.closest("[data-ey-field]");
+    if (!el || !state.eyForm) return;
+    const key = el.dataset.eyField;
+    if (key === "preset" && el.value === "custom") {
+      state.eyForm = eyCustomFormFor("");
+    } else if (key === "preset") {
+      const preset = asArray(state.ey?.presets).find(p => p.id === el.value);
+      state.eyForm = eyFormFor(preset);
+    } else if (key === "radio_type") {
+      state.eyForm = {...eyCustomFormFor(el.value), health: state.eyForm.health};
+    } else {
+      state.eyForm[key] = el.type === "checkbox" ? el.checked : el.value;
+    }
+    state.eyResult = null;
+    if (event.type === "change") render();
+  }
+  document.addEventListener("change", eyFieldChanged);
+  document.addEventListener("input", eyFieldChanged);
 
   window.addEventListener("hashchange", async () => {
     state.route = currentRoute();

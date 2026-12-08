@@ -483,6 +483,25 @@ vyžadují `diagnostic_mode: normal` na ESP; ukázkové konfigurace ho mají zap
 Bez něj zbytek záložky funguje a tabulka ukazuje `diagnostic_mode` každé desky. Počty se drží 15 dní v
 `/data/radio_env_hours.json` (několik KB). Jen zobrazení.
 
+### Záložka YAML desky (YAML DESKY)
+
+Sestaví konfiguraci ESPHome pro novou přijímací desku. Vyber desku, název
+zařízení, režim příjmu, rozsah diagnostiky a jazyk logu, pak **Vytvořit**.
+Výsledek zkopíruj do ESPHome v Home Assistantu (nebo stáhni), zkontroluj a nahraj.
+Doplněk nic neukládá za tebe.
+
+- Desky a všechny povolené hodnoty pocházejí ze samotné komponenty, z verze
+  uvedené v záložce; vytvořený YAML je na tuto verzi připnutý.
+- Wi-Fi a MQTT zůstávají položkami `!secret`; záložka uvádí názvy, které
+  potřebuje tvůj `secrets.yaml` v ESPHome.
+- „Přidat důvod restartu, dobu běhu a volnou paměť“ (ve výchozím stavu zapnuto)
+  přidá entity ESPHome `debug` a `uptime`.
+- **Vlastní deska (DIY)** na konci seznamu desek je pro desku mimo šablony.
+  Vytvoří jen rádiovou část (MQTT, čas, SPI a `wmbus_radio`), postavenou na
+  šabloně zvoleného rádiového čipu. Nejdřív vytvoř základ v ESPHome (New device:
+  deska, Wi-Fi, API, OTA), zadej piny rádiového modulu, vlož výsledek na konec
+  toho YAML a stiskni **Validate**: ESPHome zkontroluje piny vůči tvému ESP32.
+
 ### Záložka Desky (dříve Diagnostika)
 
 Nahoře dlaždice každé desky s nastaveními, která deska dovolí měnit z doplňku:
