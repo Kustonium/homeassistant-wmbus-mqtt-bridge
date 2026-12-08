@@ -38,6 +38,9 @@ configuration:
       key:
         name: AES-Schlüssel
         description: Leer lassen oder genau 32 Hexadezimalzeichen eingeben, z. B. 00000000000000000000000000000000.
+      no_expire:
+        name: Letzte Werte behalten
+        description: "An: Die Entitäten dieses Zählers behalten ihren letzten Wert, egal wie lange der Zähler schweigt; nur seine Status-Entität wird nicht verfügbar. Einstellbar in der WebUI, Feld-Ansicht des Zählers."
   mbus_tab_visible:
     name: "M-Bus (kabelgebunden) — Reiter zeigen"
     description: >-

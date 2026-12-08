@@ -1499,6 +1499,32 @@ def seen_stats(path: str, meter: str) -> Tuple[int, int, int, int]:
     return count, avg, seen15, seen60
 
 
+def seen_max_gap(path: str, meter: str) -> int:
+    """status_seen_stats "gap": the meter's longest silence of the last 24 h.
+
+    The longest interval between two receptions whose later one is in the
+    last day, from the same rows and with the same 2 s merge as seen_stats.
+    expire_after takes it into account, so a meter that pauses at night or
+    sends at uneven intervals outlasts twice its average (issue #193).
+    """
+    ts_now = int(now())
+    k = _b(meter)
+    prev = gap = 0
+    for line in _read_lines(path)[-SEEN_KEEP:]:
+        f = line.split(b"\t")
+        if f[0] != k:
+            continue
+        ts = _seen_epoch(f)
+        if ts is None:
+            continue
+        if prev > 0 and 0 <= ts - prev < 2:
+            continue
+        if prev > 0 and ts >= prev and ts >= ts_now - 86400 and ts - prev > gap:
+            gap = ts - prev
+        prev = ts
+    return gap
+
+
 def upsert_candidate_row(path: str, meter: str, driver: str, type_line: str, last_seen: str,
                          stats: Tuple[int, int, int, int], manufacturer: str = "",
                          expect: Optional[Tuple[str, str]] = None) -> bool:

@@ -51,7 +51,9 @@ status_seen_stats() {
 
   # The file is read twice: the first pass counts its rows, the second looks
   # at the newest 5000 only (see status_record_seen).
-  awk -F '\t' -v id="${id}" -v now="${now}" '
+  local want_gap=0
+  [[ "${3:-}" == "gap" ]] && want_gap=1
+  awk -F '\t' -v id="${id}" -v now="${now}" -v want_gap="${want_gap}" '
     NR == FNR { rows++; next }
     FNR <= rows - 5000 { next }
     $1 == id && $3 ~ /^[0-9]+$/ {
@@ -70,6 +72,8 @@ status_seen_stats() {
       if (prev > 0 && ts >= prev) {
         sum += ts - prev
         intervals++
+        # The longest silence that ended in the last day (issue #193).
+        if (ts >= now - 86400 && ts - prev > gap) gap = ts - prev
       }
       prev = ts
     }
@@ -87,7 +91,10 @@ status_seen_stats() {
       } else {
         avg = 0
       }
-      printf "%d\t%d\t%d\t%d\n", count + 0, avg + 0, seen15 + 0, seen60 + 0
+      # The longest gap as a fifth column only when asked ($3 = gap): the
+      # other callers read four.
+      if (want_gap) printf "%d\t%d\t%d\t%d\t%d\n", count + 0, avg + 0, seen15 + 0, seen60 + 0, gap + 0
+      else printf "%d\t%d\t%d\t%d\n", count + 0, avg + 0, seen15 + 0, seen60 + 0
     }
   ' "${STATUS_SEEN_FILE}" "${STATUS_SEEN_FILE}" 2>/dev/null || printf '0\t0\t0\t0\n'
 }

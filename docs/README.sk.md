@@ -307,11 +307,13 @@ merača chýba dané pole (niektoré merače striedajú krátke a plné rámce),
 zobrazí `unavailable` namiesto zastaranej alebo falošnej hodnoty — a
 automaticky sa obnoví s ďalším telegramom, ktorý pole obsahuje. Nezávisle od
 toho automaticky ladené `expire_after` (cca 2× pozorovaný interval vysielania
-merača, minimálne 1 h) označí entity ako `unavailable`, keď merač stíchne -
+merača, alebo 1,5× jeho najdlhšie ticho za posledný deň, minimálne 1 h) označí entity ako `unavailable`, keď merač stíchne -
 okrem kumulatívnych odpočtov (`total_m3`, kWh, GJ a ďalšie polia
-`total_increasing`): tie si držia poslednú hodnotu do ďalšieho telegramu, takže
+`total_increasing` a odpočty rozdeľovačov v `hca`): tie si držia poslednú hodnotu do ďalšieho telegramu, takže
 merač, ktorý podľa rozvrhu večer alebo cez víkend mlčí, nevypadne z panelu
-Energia. Stíchnutie ukáže entita `status` (nižšie); pri merači bez poľa `status`
+Energia. Merač, ktorý v noci alebo cez víkend nevysiela, si môže ponechať všetky
+hodnoty: v jeho paneli Polia zaškrtnite *Ponechať posledné hodnoty, keď merač
+mlčí*. Stíchnutie ukáže entita `status` (nižšie); pri merači bez poľa `status`
 len panel doplnku (posledný telegram, počty za 15/60 min). Nestavajte
 automatizáciu „merač nefunguje“ na `total_m3`.
 

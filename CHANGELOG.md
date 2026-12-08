@@ -1,3 +1,11 @@
+## 1.6.32
+
+### Fixed
+- entities of slow and pausing meters no longer expire between telegrams (ec18293)
+
+### Other (review)
+- drop issue number from comment (color-token test reads #193 as a hex color) (6e0dbb1)
+
 ## 1.6.31
 
 ### Fixed

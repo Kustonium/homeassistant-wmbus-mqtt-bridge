@@ -37,6 +37,9 @@ configuration:
       key:
         name: Klucz AES
         description: Zostaw puste albo wpisz dokładnie 32 znaki hex, np. 00000000000000000000000000000000.
+      no_expire:
+        name: Zachowuj ostatnie wartości
+        description: "Włączone: encje tego licznika zachowują ostatnią wartość, niezależnie od tego, jak długo licznik milczy; niedostępna staje się tylko jego encja status. Ustawiane w WebUI, w panelu Pola licznika."
   mbus_tab_visible:
     name: "M-Bus (przewodowy) — pokaż zakładkę"
     description: >-

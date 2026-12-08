@@ -37,6 +37,9 @@ configuration:
       key:
         name: AES key
         description: Leave empty or enter exactly 32 hexadecimal characters, for example 00000000000000000000000000000000.
+      no_expire:
+        name: Keep last values
+        description: "On: the entities of this meter keep their last value however long the meter is silent; only its status entity becomes unavailable. Set it in the WebUI, Fields panel of the meter."
   mbus_tab_visible:
     name: "M-Bus (wired) — show the tab"
     description: >-

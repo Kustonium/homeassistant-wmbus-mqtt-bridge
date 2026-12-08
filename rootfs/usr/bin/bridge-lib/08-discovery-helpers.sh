@@ -190,6 +190,14 @@ field_description() {
 # "value too great for base". Declaring it next to its consumer removes the
 # dependency on library sourcing order.
 declare -A METER_EXCLUDE_FIELDS
+# A meter set to "never expire" (no_expire in options.meters) gets this token
+# among its exclude patterns. No decoded field matches it (field names are
+# [A-Za-z0-9_] and the check is a glob), so it excludes nothing; it rides
+# along wherever the patterns already go - bash, the Python decode stage and
+# the publisher's DEC frame - and Discovery reads it there (issue #193).
+# wmbus_meters.py and wmbus_discovery.py use the same string.
+# shellcheck disable=SC2034  # read in 09-discovery.sh
+METER_NO_EXPIRE_TOKEN="@no_expire"
 # The field shown as each meter's value (value_field), per lowercase id;
 # declared here for the same reason. Display only (status_meter_seen).
 # shellcheck disable=SC2034  # read by status_meter_seen (07) and _decode_stage (12)

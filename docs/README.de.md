@@ -322,11 +322,13 @@ kurze und vollständige Rahmen), zeigt die Entität `unavailable` statt eines
 veralteten oder falschen Werts — und erholt sich automatisch mit dem nächsten
 Telegramm, das das Feld enthält. Unabhängig davon markiert ein automatisch
 abgestimmtes `expire_after` (ca. 2× das beobachtete Sendeintervall des Zählers,
-mindestens 1 h) Entitäten als `unavailable`, wenn der Zähler verstummt - außer
-den Zählerständen (`total_m3`, kWh, GJ und andere `total_increasing`-Felder):
+bzw. 1,5× seine längste Pause des letzten Tages, mindestens 1 h) Entitäten als `unavailable`, wenn der Zähler verstummt - außer
+den Zählerständen (`total_m3`, kWh, GJ und andere `total_increasing`-Felder sowie Heizkostenverteiler-Werte in `hca`):
 Sie behalten ihren letzten Wert bis zum nächsten Telegramm, damit ein Zähler,
 der laut Zeitplan abends oder am Wochenende schweigt, nicht aus dem
-Energie-Dashboard fällt. Das Verstummen zeigt die `status`-Entität (unten); bei
+Energie-Dashboard fällt. Ein Zähler, der nachts oder am Wochenende pausiert,
+kann alle Werte behalten: in seiner Feld-Ansicht *Letzte Werte behalten, wenn
+der Zähler schweigt* anhaken. Das Verstummen zeigt die `status`-Entität (unten); bei
 einem Zähler ohne `status`-Feld nur das Panel des Add-ons (letztes Telegramm,
 15/60-min-Zähler). Baue keine „Zähler ausgefallen“-Automation auf `total_m3`.
 
