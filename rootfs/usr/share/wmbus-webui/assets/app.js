@@ -2521,6 +2521,15 @@
     // value_field lives in options.meters, so wired meters have no choice.
     const canPickValue = row.source !== "mbus" && !!savedMeter;
     const valueField = String((savedMeter && savedMeter.value_field) || "");
+    // no_expire lives in options.meters too (qcaloric HCA issue).
+    const noExpire = !!(savedMeter && savedMeter.no_expire);
+    const keepRow = canPickValue ? `
+        <label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:11px;"
+          title="${escapeHtml(t("fields_keep_values_hint", "On: the entities keep their last value however long the meter is silent, for meters that pause at night or at weekends. Only the status entity still becomes unavailable. Off: they become unavailable after the automatic time without telegrams."))}">
+          <input type="checkbox" ${noExpire ? "checked" : ""} data-action="set-meter-no-expire"
+            data-id="${escapeHtml(meterId)}" data-driver="${escapeHtml(row.driver || "auto")}">
+          ${escapeHtml(t("fields_keep_values", "Keep last values when the meter is silent"))}
+        </label>` : "";
     let inner;
     if (!fields || typeof fields !== "object") {
       inner = `<span style="color:var(--muted);">${escapeHtml(t("published_fields_none", "No decoded telegram this session yet."))}</span>`;
@@ -2578,7 +2587,8 @@
         </table>
         <div style="font-size:10px;color:var(--muted);margin-top:4px;">${escapeHtml(t("published_fields_toggle_hint", "Unchecking removes the entity and its recorded history. Rows dimmed by a pattern are changed in the meter's Driver… dialog."))}</div>
         ${canPickValue && valueField ? `<div style="margin-top:6px;"><button class="btn" data-action="set-meter-value-field"
-            data-id="${escapeHtml(meterId)}" data-name="" data-driver="${escapeHtml(row.driver || "auto")}">${escapeHtml(t("fields_shown_reset", "Back to automatic"))}</button></div>` : ""}`;
+            data-id="${escapeHtml(meterId)}" data-name="" data-driver="${escapeHtml(row.driver || "auto")}">${escapeHtml(t("fields_shown_reset", "Back to automatic"))}</button></div>` : ""}
+        ${keepRow}`;
     }
     return `
       <tr><td colspan="${colspan}" style="background:var(--surface-deep);border-top:1px solid var(--border-deep);padding:10px 14px;">
@@ -6762,6 +6772,30 @@
         try {
           await postApi("update-meter", {meter_id: id, driver: effectiveDriver, value_field: fieldName});
           triggerSoftReload(t("fields_shown_saved", "Shown value saved. It changes with the meter's next telegram."));
+        } catch (error) {
+          toast(error.message, true);
+          render();
+        }
+      })();
+      return;
+    }
+
+    if (action === "set-meter-no-expire") {
+      const id = target.dataset.id || "";
+      if (!id) return;
+      const saved = ((state.data && state.data.options && state.data.options.meters) || [])
+        .find(m => m && normalizeMeterId(m.meter_id) === normalizeMeterId(id));
+      if (!saved) return;
+      // As for toggle-meter-field: update-meter rewrites the driver, so send
+      // the saved one.
+      const savedDriver = saved.type === "other" && saved.type_other ? saved.type_other : saved.type;
+      const effectiveDriver = savedDriver || target.dataset.driver || "auto";
+      const on = !!target.checked;
+      target.disabled = true;
+      (async () => {
+        try {
+          await postApi("update-meter", {meter_id: id, driver: effectiveDriver, no_expire: on ? "1" : "0"});
+          triggerSoftReload(t("fields_keep_values_saved", "Saved. Home Assistant gets it with the meter's next telegram."));
         } catch (error) {
           toast(error.message, true);
           render();

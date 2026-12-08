@@ -1,6 +1,6 @@
 name: "wMBus MQTT Bridge"
 description: "wM-Bus over MQTT (RAW HEX) + optional wired M-Bus -> wmbusmeters -> Home Assistant Discovery"
-version: "1.6.31"
+version: "1.6.32"
 slug: "wmbus_mqtt_bridge"
 stage: experimental
 image: "ghcr.io/kustonium/{arch}-addon-wmbus_mqtt_bridge"
@@ -200,6 +200,11 @@ schema:
       # telegram does not carry as a number, falls back to the automatic
       # choice. Display only: what is published does not change.
       value_field: str?
+      # true: the meter's entities keep their last value however long the
+      # meter is silent (no expire_after); only its status entity still goes
+      # unavailable. Set from the Fields panel. For meters that pause for
+      # nights or weekends by their schedule (issue #193).
+      no_expire: bool?
       # Extra fields wmbusmeters computes from the telegram, semicolon
       # separated, each "name=formula" (e.g.
       # "difftemp_c=flow_temperature_c-return_temperature_c"). The decoder owns

@@ -428,6 +428,11 @@ _refresh_meter_files_bash() {
       # Accept commas as separators too — a human writing a list of patterns
       # reaches for them, and options.json holds a single string.
       exclude_fields="$(echo "${meter_json}" | jq -r '.exclude_fields // empty' | tr ',' ' ')"
+      [[ "${exclude_fields}" == "null" ]] && exclude_fields=""
+      # no_expire travels as a token among the patterns (METER_NO_EXPIRE_TOKEN).
+      if [[ "$(echo "${meter_json}" | jq -r '.no_expire // false')" == "true" ]]; then
+        exclude_fields="${exclude_fields:+${exclude_fields} }${METER_NO_EXPIRE_TOKEN}"
+      fi
       calculated_fields="$(echo "${meter_json}" | jq -r '.calculated_fields // empty')"
       static_fields="$(echo "${meter_json}" | jq -r '.static_fields // empty')"
       value_field="$(echo "${meter_json}" | jq -r '.value_field // empty')"

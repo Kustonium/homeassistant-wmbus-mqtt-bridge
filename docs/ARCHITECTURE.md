@@ -905,10 +905,15 @@ Discovery behavior is designed around partial telegrams:
 - configuration is published before state;
 - each field's availability template checks whether that key exists in the
   latest state JSON;
-- `expire_after` follows the observed transmit interval, with a one-hour floor;
-  cumulative readings (`state_class` total / total_increasing) carry none, so a
-  meter silent by schedule keeps its last reading (issue #165) - silence then
-  shows on the `status` entity, or only in the panel for meters without one;
+- `expire_after` follows the observed transmit interval (2x the average, or
+  1.5x the longest silence of the last day), with a one-hour floor;
+  cumulative readings (`state_class` total / total_increasing, issue #165) and
+  allocator readings (unit `hca`, issue #193) carry none, so a meter silent by
+  schedule keeps its last reading, and a meter with `no_expire` (Fields panel)
+  carries none on any field. Silence then shows on the `status` entity, or
+  only in the panel for meters without one. `no_expire` travels as the token
+  `@no_expire` among the meter's exclude patterns, which reach bash, the
+  Python decode stage and the publisher's DEC frame already;
 - retained configs are removed when a meter is deleted or factory reset;
 - the in-memory Discovery cache is reset by a pipeline restart, so the next
   telegram republishes configuration.

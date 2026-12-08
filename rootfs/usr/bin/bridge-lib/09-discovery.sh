@@ -81,12 +81,15 @@ emit_discovery_from_json() {
 
   # expire_after lets HA mark the entity unavailable once the meter stops
   # talking. Base it on the meter's observed average telegram interval, x2 for
-  # safety, falling back to 3600s (1h) before we have history. It depends only
-  # on the meter id (identical for every field), so compute it once here and
-  # reuse it for the measurement loop and the status entities below.
-  local _seen_for_expire _avg_for_expire _s15_for_expire _s60_for_expire
-  IFS=$'\t' read -r _seen_for_expire _avg_for_expire _s15_for_expire _s60_for_expire \
-    < <(status_seen_stats "${id}" "meter")
+  # safety, and on its longest silence of the last day, x1.5, so a meter that
+  # pauses at night or sends at uneven intervals does not expire between two
+  # normal telegrams (issue #193); 3600s (1h) before we have history. It
+  # depends only on the meter id (identical for every field), so compute it
+  # once here and reuse it for the measurement loop and the status entities
+  # below.
+  local _seen_for_expire _avg_for_expire _s15_for_expire _s60_for_expire _gap_for_expire
+  IFS=$'\t' read -r _seen_for_expire _avg_for_expire _s15_for_expire _s60_for_expire _gap_for_expire \
+    < <(status_seen_stats "${id}" "meter" "gap")
   local expire_after=3600
   if [[ "${_avg_for_expire}" =~ ^[0-9]+$ ]]; then
     local _double=$(( _avg_for_expire * 2 ))
@@ -94,6 +97,18 @@ emit_discovery_from_json() {
       expire_after=${_double}
     fi
   fi
+  if [[ "${_gap_for_expire}" =~ ^[0-9]+$ ]]; then
+    local _gap_margin=$(( _gap_for_expire * 3 / 2 ))
+    if (( _gap_margin > expire_after )); then
+      expire_after=${_gap_margin}
+    fi
+  fi
+  # "never" in the meter editor: its fields keep their last value, only the
+  # status pair below still expires. Carried as a token in the meter's
+  # exclude patterns, which reach every path a meter setting has to reach
+  # (see METER_NO_EXPIRE_TOKEN).
+  local no_expire="false"
+  field_excluded_for_meter "${id}" "${METER_NO_EXPIRE_TOKEN}" && no_expire="true"
   # Round to nearest minute so small avg fluctuations don't churn the discovery
   # cache. Cache key includes the rounded value so when expire_after changes
   # (e.g. stats stabilize) HA gets an updated config and offline detection
@@ -147,6 +162,7 @@ emit_discovery_from_json() {
     # Already published with this expire_after -> nothing to do. Checked before
     # any classification work: in steady state every field takes this exit.
     cache_key="${id}|${obj}|${expire_after}"
+    [[ "${no_expire}" == "true" ]] && cache_key+="|never"
     [[ -n "${DISCOVERY_SENT_FIELD[${cache_key}]+x}" ]] && continue
 
     key_lc="${key,,}"
@@ -195,6 +211,7 @@ emit_discovery_from_json() {
       --arg unit "${unit}" \
       --arg dc "${device_class}" \
       --arg sc "${state_class}" \
+      --arg never "${no_expire}" \
       --arg ecat "${entity_category}" \
       --arg eon "${enabled_default}" \
       --arg desc "${field_desc}" \
@@ -237,8 +254,12 @@ emit_discovery_from_json() {
       # next one, so it never expires: a meter that is silent evenings and
       # weekends by its schedule kept going "unavailable" after an hour and the
       # Energy dashboard read zero (issue #165). Its status entity keeps
-      # expire_after and is what tells HA the meter went quiet.
-      | if ($sc == "total" or $sc == "total_increasing") then del(.expire_after) else . end'
+      # expire_after and is what tells HA the meter went quiet. The same for a
+      # heat cost allocator reading (unit hca, no HA device_class, so no
+      # state_class): it holds until the next telegram, often hours away (issue
+      # #193). And for every field of a meter set to "never" in the editor.
+      | if ($sc == "total" or $sc == "total_increasing" or $unit == "hca" or $never == "true")
+        then del(.expire_after) else . end'
     )"
 
     if mqtt_pub "${cfg_topic}" "${payload}" "${DISCOVERY_RETAIN}"; then

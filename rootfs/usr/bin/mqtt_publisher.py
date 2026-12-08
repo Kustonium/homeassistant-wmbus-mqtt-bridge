@@ -403,8 +403,8 @@ def _deliver_lines(book, mode, payload_only=False, with_retained=False):
 class _TestState:
     """Clock, average telegram interval and options for test_publish_contract.sh.
 
-    MQTT_PUBLISHER_TEST_STATE names a file of KEY=VALUE lines (NOW, SEEN_AVG
-    and the options of wmbus_discovery.Config), read before every decoded
+    MQTT_PUBLISHER_TEST_STATE names a file of KEY=VALUE lines (NOW, SEEN_AVG,
+    SEEN_GAP and the options of wmbus_discovery.Config), read before every decoded
     telegram: the test changes them between scenarios, the add-on sets them
     once at start. Unset in the add-on.
     """
@@ -431,6 +431,9 @@ class _TestState:
 
     def seen_avg(self, _mid):
         return int(self.values.get("SEEN_AVG") or 0)
+
+    def seen_gap(self, _mid):
+        return int(self.values.get("SEEN_GAP") or 0)
 
 
 class Broker:
@@ -846,7 +849,8 @@ def main(argv=None):
         if os.environ.get("MQTT_PUBLISHER_TEST_STATE"):
             state = _TestState(os.environ["MQTT_PUBLISHER_TEST_STATE"])
             discovery = wmbus_discovery.Discovery(wmbus_discovery.Config(os.environ),
-                                                  epoch=state.epoch, seen_avg=state.seen_avg)
+                                                  epoch=state.epoch, seen_avg=state.seen_avg,
+                                                  seen_gap=state.seen_gap)
             discovery.before_decoded = lambda: state.refresh(discovery, wmbus_discovery)
         else:
             discovery = wmbus_discovery.Discovery(wmbus_discovery.Config(os.environ))

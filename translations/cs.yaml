@@ -37,6 +37,9 @@ configuration:
       key:
         name: Klíč AES
         description: Nechte prázdné nebo zadejte přesně 32 hexadecimálních znaků, například 00000000000000000000000000000000.
+      no_expire:
+        name: Ponechat poslední hodnoty
+        description: "Zapnuto: entity tohoto měřiče si ponechají poslední hodnotu bez ohledu na to, jak dlouho měřič mlčí; nedostupnou se stane jen jeho entita status. Nastavuje se ve WebUI, v panelu Pole měřiče."
   mbus_tab_visible:
     name: "M-Bus (drátový) — zobrazit záložku"
     description: >-

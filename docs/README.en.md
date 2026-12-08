@@ -316,11 +316,13 @@ missing from the meter's latest telegram (some meters alternate between short
 and full frames), the entity shows `unavailable` instead of a stale or false
 value, and recovers automatically with the next telegram that contains the
 field. Independently, an auto-tuned `expire_after` (about 2× the meter's
-observed transmit interval, minimum 1 h) marks entities `unavailable` when the
+observed transmit interval, or 1.5× its longest silence of the last day,
+minimum 1 h) marks entities `unavailable` when the
 meter goes silent - except the cumulative readings (`total_m3`, kWh, GJ and
-other `total_increasing` fields): they keep their last value until the next
+other `total_increasing` fields, and heat cost allocator readings in `hca`): they keep their last value until the next
 telegram, so a meter that is silent evenings or weekends by its schedule does
-not drop out of the Energy dashboard. A silent meter shows on its `status`
+not drop out of the Energy dashboard. A meter that pauses for nights or weekends can keep all its
+values: tick *Keep last values when the meter is silent* in its Fields panel. A silent meter shows on its `status`
 entity (below); a meter without a `status` field shows it only in the add-on's
 own panel (last telegram, 15/60 min counts). Do not build a "meter is dead"
 automation on `total_m3`.

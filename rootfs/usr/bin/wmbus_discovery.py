@@ -40,6 +40,9 @@ _TEMPLATED = re.compile(r"\{.*\}")
 # and "-- …" notes wmbusmeters prints on the same stream do not match.
 _LISTED_FIELD = re.compile(r"[A-Za-z0-9_]*(?:\{[^{}]+\}[A-Za-z0-9_]*)*")
 _ALNUM = re.compile(r"[A-Za-z0-9]")
+# A meter set to "never expire" carries this among its exclude patterns
+# (METER_NO_EXPIRE_TOKEN in 08-discovery-helpers.sh, issue #193).
+NO_EXPIRE_TOKEN = "@no_expire"
 
 
 # ── helpers shared with bash ────────────────────────────────────────────────
@@ -195,10 +198,12 @@ class Discovery:
 
     def __init__(self, cfg: Config,
                  epoch: Callable[[], int] = lambda: int(bl.now()),
-                 seen_avg: Optional[Callable[[str], int]] = None):
+                 seen_avg: Optional[Callable[[str], int]] = None,
+                 seen_gap: Optional[Callable[[str], int]] = None):
         self.cfg = cfg
         self.epoch = epoch
-        self.seen_avg = seen_avg or (lambda mid: bl.seen_stats(cfg.seen_file, mid)[1])
+        self.seen_avg = seen_avg or (lambda mid: bl.seen_stats(self.cfg.seen_file, mid)[1])
+        self.seen_gap = seen_gap or (lambda mid: bl.seen_max_gap(self.cfg.seen_file, mid))
         self.catalog: Dict[str, Dict[str, str]] = {}
         self.descriptions: Dict[str, str] = {}
         self.reset()
@@ -315,11 +320,17 @@ class Discovery:
         state_topic = f"{cfg.state_prefix}/{mid}/state"
         device = {"identifiers": [uniq], "name": f"{name} ({mid})",
                   "model": meter or "wmbusmeter", "manufacturer": "wmbusmeters"}
+        # 09-discovery.sh: twice the average interval, 1.5 times the longest
+        # silence of the last day (issue #193), at least an hour.
         expire = 3600
         avg = self.seen_avg(mid)
         if avg * 2 > expire:
             expire = avg * 2
+        gap = self.seen_gap(mid)
+        if gap * 3 // 2 > expire:
+            expire = gap * 3 // 2
         expire = (expire // 60) * 60
+        never = excluded(patterns, NO_EXPIRE_TOKEN)
 
         for key, value in obj.items():
             if key in _SKIP_KEYS or isinstance(value, (dict, list)):
@@ -335,7 +346,7 @@ class Discovery:
                     out.append((cfg_topic, b"", True))
                     self.sent.add(cache)
                 continue
-            cache = f"{mid}|{obj_name}|{expire}"
+            cache = f"{mid}|{obj_name}|{expire}" + ("|never" if never else "")
             if cache in self.sent:
                 continue
             key_lc = key.lower()
@@ -379,7 +390,9 @@ class Discovery:
                     payload["enabled_by_default"] = False
             # A cumulative reading stays valid until the next one: no expiry
             # (issue #165, see 09-discovery.sh). The status entity keeps it.
-            if sclass in ("total", "total_increasing"):
+            # Likewise an allocator reading (hca) and every field of a meter
+            # set to "never" (issue #193).
+            if sclass in ("total", "total_increasing") or unit == "hca" or never:
                 del payload["expire_after"]
             if desc:
                 payload["json_attributes_template"] = (

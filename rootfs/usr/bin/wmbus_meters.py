@@ -54,6 +54,9 @@ EXTERNAL_PREFIX = "external_"
 VENDOR_PREFIX = vf.PREFIX
 # value_field: a decoded field name, as wmbusmeters writes them.
 VALUE_FIELD_RE = re.compile(r"[A-Za-z0-9_]+")
+# A meter with no_expire: true gets this among its exclude patterns; it
+# matches no field and tells Discovery to drop expire_after (issue #193).
+NO_EXPIRE_TOKEN = "@no_expire"
 
 
 def accepted_external_drivers(status_file: str) -> tuple:
@@ -254,6 +257,8 @@ class MeterFiles(Tool):
             vfield = jq_r_alt(m, "value_field", "", self.err).strip()
             calc = jq_r_alt(m, "calculated_fields", "", self.err)
             stat = jq_r_alt(m, "static_fields", "", self.err)
+            # Read with the others, as 07-meters.sh does (same jq errors).
+            no_expire = jq_r_alt(m, "no_expire", "false", self.err) == "true"
             if not key or key == "null":
                 key = ""
             elif not re.fullmatch(r"[A-Fa-f0-9]{32}", key):
@@ -305,7 +310,13 @@ class MeterFiles(Tool):
                                      f"(driver {why}), the add-on's own decoder is not used")
                     driver, is_vendor = why, False
             low = mid.lower()
-            if excl and excl != "null":
+            if excl == "null":
+                excl = ""
+            # no_expire travels as a token among the exclude patterns
+            # (METER_NO_EXPIRE_TOKEN in 08-discovery-helpers.sh).
+            if no_expire:
+                excl = f"{excl} {NO_EXPIRE_TOKEN}" if excl else NO_EXPIRE_TOKEN
+            if excl:
                 excludes[low] = excl
                 self.emit("exclude", low, excl)
             if vfield and vfield != "null" and VALUE_FIELD_RE.fullmatch(vfield):

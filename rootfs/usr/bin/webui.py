@@ -2520,7 +2520,8 @@ def update_meter_in_options(meter_id: str, driver: str, key: str | None = None,
                             calculated_fields: str | None = None,
                             static_fields: str | None = None,
                             meter_name: str | None = None,
-                            value_field: str | None = None) -> tuple[bool, str]:
+                            value_field: str | None = None,
+                            no_expire: bool | None = None) -> tuple[bool, str]:
     """Change the driver (and optionally the AES key) of an existing meter.
 
     Same Supervisor-first persistence as add/remove_meter_from_options. The
@@ -2617,6 +2618,13 @@ def update_meter_in_options(meter_id: str, driver: str, key: str | None = None,
             entry["value_field"] = value_field
         else:
             entry.pop("value_field", None)
+    # Keep the last values however long the meter is silent (issue #193);
+    # absent from the entry = the automatic expiry, as before.
+    if no_expire is not None:
+        if no_expire:
+            entry["no_expire"] = True
+        else:
+            entry.pop("no_expire", None)
     options["meters"] = meters
 
     token = os.environ.get("SUPERVISOR_TOKEN", "")
@@ -5785,9 +5793,14 @@ class Handler(BaseHTTPRequestHandler):
                     return
             else:
                 value_field = None
+            # Absent = leave it; "1" keeps the last values, "0" = automatic.
+            no_expire = None
+            if 'no_expire' in params:
+                no_expire = (params.get('no_expire') or [''])[0].strip() == "1"
             ok, msg = update_meter_in_options(meter_id, driver, key or None, exclude_fields,
                                               calculated_fields, static_fields,
-                                              meter_name=meter_name, value_field=value_field)
+                                              meter_name=meter_name, value_field=value_field,
+                                              no_expire=no_expire)
             self._send_json(200 if ok else 400, {"ok": ok, "message": msg})
             return
         if path.endswith('/api/factory-reset'):
