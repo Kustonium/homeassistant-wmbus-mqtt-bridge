@@ -515,6 +515,26 @@ Beispielkonfigurationen haben es an. Ohne es funktioniert der Rest des Tabs, und
 die Tabelle zeigt den `diagnostic_mode` jeder Platine. Die Zählungen liegen 15 Tage lang in
 `/data/radio_env_hours.json` (einige KB). Nur Anzeige.
 
+### Tab Platinen-YAML (PLATINEN-YAML)
+
+Erstellt die ESPHome-Konfiguration für eine neue Empfängerplatine. Platine,
+Gerätename, Empfangsmodus, Umfang der Diagnose und Sprache des Logs wählen, dann
+**Erzeugen**. Das Ergebnis in ESPHome in Home Assistant kopieren (oder
+herunterladen), prüfen und installieren. Das Add-on speichert nichts für dich.
+
+- Platinen und alle erlaubten Werte stammen aus der Komponente selbst, aus der
+  im Tab genannten Version; das erzeugte YAML ist an diese Version gebunden.
+- WLAN und MQTT bleiben `!secret`-Einträge; der Tab nennt die Namen, die deine
+  ESPHome-`secrets.yaml` braucht.
+- „Neustartgrund, Laufzeit und freien Speicher hinzufügen“ (standardmäßig an)
+  fügt ESPHome-Entitäten `debug` und `uptime` hinzu.
+- **Eigene Platine (Eigenbau)** am Ende der Platinenliste ist für eine Platine
+  ohne Vorlage. Erzeugt wird nur der Funkteil (MQTT, Zeit, SPI und
+  `wmbus_radio`), auf Basis der Vorlage des gewählten Funkchips. Zuerst in
+  ESPHome die Basis anlegen (New device: Board, WLAN, API, OTA), die Pins des
+  Funkmoduls eintragen, das Ergebnis am Ende dieses YAML einfügen und
+  **Validate** drücken: ESPHome prüft die Pins für deinen ESP32.
+
 ### Tab Platinen (früher Diagnose)
 
 Oben eine Kachel je Platine mit den Einstellungen, die die Platine vom Add-on

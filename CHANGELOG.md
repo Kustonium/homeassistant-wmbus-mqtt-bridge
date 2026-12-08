@@ -1,3 +1,9 @@
+## 1.6.33
+
+### Added
+- board YAML for own (DIY) boards (478bfdd)
+- Board YAML tab builds a board's ESPHome config (4ca24ea)
+
 ## 1.6.32
 
 ### Fixed
