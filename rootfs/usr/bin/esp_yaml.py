@@ -36,6 +36,15 @@ OFFERED_OPTIONS = ("listen_mode", "diagnostic_mode", "log_language")
 # normal/dev. Offered: whatever of these the manifest still allows.
 DIAGNOSTIC_OFFERED = ("off", "low", "normal", "debug")
 
+# Options with a value instead of a list of choices. Empty = the line is left
+# as the preset has it (no `frequency:` = the mode's default frequency: 868.950
+# for t1/c1/both, 868.300 for s1). The type and range come from the manifest.
+# A chip list limits an option to the radios whose schema documents it.
+VALUE_OPTIONS = {
+    "frequency": None,
+    "long_gfsk_packets": ("SX1262",),
+}
+
 NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?$")
 SECRET_RE = re.compile(r"!secret\s+([A-Za-z0-9_]+)")
 TOP_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):")
@@ -85,6 +94,36 @@ def _offered_choices(option: dict) -> list:
     return choices
 
 
+def _value_offered(name: str, radio_type: str | None) -> bool:
+    chips = VALUE_OPTIONS.get(name)
+    return chips is None or (radio_type or "").upper() in chips
+
+
+def _format_value(name: str, raw, meta: dict) -> str:
+    """The YAML text of a value option, checked against the manifest."""
+    kind = meta.get("type")
+    text = str(raw).strip()
+    if kind == "float":
+        try:
+            value = float(text.replace(",", "."))
+        except ValueError:
+            raise GeneratorError(f"{name}: {text!r} is not a number") from None
+        lo, hi = meta.get("min"), meta.get("max")
+        if (lo is not None and value < lo) or (hi is not None and value > hi):
+            raise GeneratorError(f"{name}: {text} is outside {lo}-{hi}")
+        # MHz with up to three decimals (1 kHz), written as YAML reads it.
+        out = f"{round(value, 3):.3f}".rstrip("0")
+        return out + "0" if out.endswith(".") else out
+    if kind == "boolean":
+        low = text.lower()
+        if low in ("true", "1", "yes", "on"):
+            return "true"
+        if low in ("false", "0", "no", "off"):
+            return "false"
+        raise GeneratorError(f"{name}: {text!r} is not true or false")
+    raise GeneratorError(f"{name}: unsupported option type {kind!r}")
+
+
 def _preset_label(preset: dict) -> str:
     """Folder name of the example, e.g. 'SX1262 · Heltec V4-R8'."""
     # examples/<CHIP>/<Board folder>/<file>; CC1101 has no board folder.
@@ -113,6 +152,10 @@ def catalog(component_dir: Path | None = None) -> dict:
             if value is None:
                 value = options.get(name, {}).get("default")
             defaults[name] = value
+        for name in VALUE_OPTIONS:
+            if name in options and _value_offered(name, p.get("radio_type")):
+                value = _preset_value(p["yaml"], name)
+                defaults[name] = value if value is not None else ""
         devicename = re.search(r"^  devicename:\s*(\S+)", p["yaml"], re.M)
         friendly = re.search(r'^  friendly_name:\s*"?([^"\n]*)"?\s*$', p["yaml"], re.M)
         presets.append({
@@ -132,6 +175,15 @@ def catalog(component_dir: Path | None = None) -> dict:
                 "choices": _offered_choices(options[name]),
                 "default": options[name].get("default"),
             }
+    for name in VALUE_OPTIONS:
+        meta = options.get(name)
+        if meta is None:
+            continue
+        q = {"type": meta.get("type"), "default": meta.get("default"),
+             "chips": list(VALUE_OPTIONS[name] or [])}
+        if meta.get("type") == "float":
+            q.update(min=meta.get("min"), max=meta.get("max"))
+        questions[name] = q
     return {"ok": True, "tag": tag, "source": manifest.get("source"),
             "presets": presets, "options": questions,
             "custom": custom_catalog(manifest)}
@@ -218,6 +270,19 @@ def _apply_offered_options(lines: list[str], choices: dict, options: dict[str, d
         _set_in_block(lines, "wmbus_radio", option, value)
 
 
+def _apply_value_options(lines: list[str], choices: dict, options: dict[str, dict],
+                         radio_type: str | None) -> None:
+    for option in VALUE_OPTIONS:
+        if option not in choices or choices[option] in (None, ""):
+            continue
+        meta = options.get(option)
+        if meta is None:
+            raise GeneratorError(f"{option} is not an option of this component release")
+        if not _value_offered(option, radio_type):
+            raise GeneratorError(f"{option} is only for {', '.join(VALUE_OPTIONS[option])}")
+        _set_in_block(lines, "wmbus_radio", option, _format_value(option, choices[option], meta))
+
+
 def _pin_component(lines: list[str], tag: str) -> None:
     """Point external_components at the release the manifest came from."""
     pinned = False
@@ -288,6 +353,7 @@ def generate(choices: dict, component_dir: Path | None = None) -> dict:
         _set_in_block(lines, "substitutions", "friendly_name", _yaml_string(friendly))
 
     _apply_offered_options(lines, choices, options)
+    _apply_value_options(lines, choices, options, preset.get("radio_type"))
     _pin_component(lines, tag)
     if _wants_health(choices):
         _add_health(lines)
@@ -493,6 +559,7 @@ def _generate_snippet(choices: dict, manifest: dict, tag: str) -> dict:
                     _set_in_block(lines, "wmbus_radio", key, "false")
 
     _apply_offered_options(lines, choices, _options_by_name(manifest))
+    _apply_value_options(lines, choices, _options_by_name(manifest), chip)
     _pin_component(lines, tag)
     if _wants_health(choices):
         _add_health(lines)

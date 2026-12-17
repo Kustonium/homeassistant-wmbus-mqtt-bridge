@@ -151,6 +151,9 @@ Dostępny w **5 językach** (EN/PL/DE/CS/SK) — przełącznik w prawym górnym 
 | **ODBIERANE / SZUKAJ** | Wykryci kandydaci + skonfigurowane w eterze; tu dodajesz/usuwasz liczniki i filtrujesz pokazane wartości. |
 | **LOGI / LOGI ESP** | Zdarzenia runtime i diagnostyka odbiorników ESP. **Eksport (zanonimizowany)** w nagłówku każdej sekcji pobiera ten log z numerami liczników zamienionymi na 99000001, 99000002, … (także w hex ramek) oraz z zamazanymi kluczami, numerami seryjnymi, adresami IP/MAC i nazwami sieci; przeczytaj go przed udostępnieniem. |
 | **ETER** | Jak gęsty jest eter wokół płytek wobec tej samej godziny we wcześniejsze dni tego samego typu. |
+| **ANALIZATOR WIDMA** | Przemiata pasmo 868 MHz płytką z `spectrum_scanner: true` (SX1262, LR1121): widmo, wodospad, wykryte nadajniki i ich odchyłka od kanału wM-Bus; dla licznika daleko od kanału gotowy YAML, żeby go odbierać. Nieaktywny, dopóki żadna płytka nie ma skanera. |
+| **PŁYTKI** | Kafelek każdej płytki z ustawieniami, które pozwala zmieniać z dodatku (tryb nasłuchu, diagnostyka), cztery kontrolki stanu i diagnostyka każdej płytki. |
+| **YAML PŁYTKI** | Składa konfigurację ESPHome dla nowej płytki odbiornika z gotowych zestawów komponentu albo samą część radiową dla własnej płytki (składaka). |
 | **USTAWIENIA / O PROJEKCIE** | Aktywna konfiguracja, info. |
 
 ### Kolumna ODBIÓR (co oznaczają znaczki)
@@ -240,6 +243,13 @@ zapisywany jak każdy inny pomiar, więc trafia do statystyk długoterminowych
 i do InfluxDB/Grafany. To jest liczba, po której warto porównywać płytki —
 procent odrzuconych ramek *poprawia się*, gdy płytka głuchnie, bo ramka,
 której nie próbowała odebrać, nie liczy się jako odrzucona.
+
+**Czy każda płytka jeszcze żyje?** Każda płytka ESP wysyłająca puls dostaje
+też `binary_sensor.wmbus_<płytka>_online` (połączenie). Gaśnie po 10 minutach
+bez pulsu — płytka jest wyłączona, straciła Wi-Fi lub MQTT albo się zawiesiła —
+więc automatyzacja może Cię powiadomić. Gdy zatrzyma się sam dodatek, sensory
+stają się niedostępne, zamiast udawać, że płytki działają. Zakładka Płytki
+pokazuje wtedy płytkę jako alarm z opisem przyczyny, a Panel rysuje ją na czerwono.
 
 **Niewspierany licznik?** Jeśli kandydat nigdy się nie dekoduje (nieznany driver
 / „unknown format signature"), użyj przycisku **Zgłoszenie…** w jego wierszu:
@@ -508,6 +518,34 @@ podpowiedzią przy tych, gdzie jest wyłączony. Liczby są trzymane per płytka
 i godzina przez 15 dni w `/data/radio_env_hours.json` (kilka KB). Tylko
 wyświetlanie: niczego nie zmienia w odbiorze.
 
+### Zakładka Analizator widma (ANALIZATOR WIDMA)
+
+Płytka z radiem SX1262 albo LR1121 może zamiast odbierać przemiatać pasmo
+868 MHz i pokazać, które częstotliwości są zajęte. Tak znajdziesz liczniki
+nadające poza swoim kanałem, których zwykły odbiornik nigdy nie słyszy.
+
+- Włącz go w YAML płytki (`wmbus_radio: spectrum_scanner: true`) i wgraj. Bez
+  takiej płytki zakładka jest nieaktywna i podaje, które z Twoich płytek to
+  potrafią (CC1101 i SX1276 nie). Firmware ze skanerem jest w przygotowaniu.
+- Wybierz płytkę, zakres (całe pasmo, T1/C1 albo S1/T2) i czas (1, 5 albo
+  15 minut), potem **Start skanu**. W trakcie skanu ta płytka nie odbiera ramek;
+  pozostałe odbierają normalnie. Po upływie czasu sama wraca do zwykłego odbioru.
+- Wykres pokazuje maksimum (każdy zauważony nadajnik) i średnią (szum) z kanałami
+  868,30 i 868,95 oraz tolerancją licznika ±52 kHz; wodospad pokazuje ostatnie
+  5 minut. Dodatek trzyma 15 minut w pamięci.
+- **Wykryte nadajniki**: częstotliwość, najbliższy kanał, odchyłka w kHz i ppm,
+  ile sekund był widziany, maksymalny poziom i stan: w normie (±52 kHz), na
+  granicy (±74 kHz, tolerancja odbiornika) albo poza kanałem. Dla licznika poza
+  kanałem **YAML** podaje linie do dopisania w składni generatora YAML płytki,
+  a **Otwórz w YAML płytki** wypełnia nimi generator. Płytka ustawiona na tę
+  częstotliwość przestaje słyszeć zwykłe liczniki na 868,95, więc użyj drugiej.
+- **Licznik**: który licznik to prawdopodobnie jest. Skaner niczego nie
+  dekoduje; dodatek kojarzy jego błyski z ramkami, które Twoje inne płytki
+  odebrały w tych samych sekundach (potrzebne metadane `/rx` z płytek). Numer
+  pojawia się po co najmniej 3 zgodnych błyskach, poniżej z „?” i kandydatami.
+  Licznik, którego żadna inna płytka nie słyszy (daleko poza kanałem), zostaje
+  bez numeru.
+
 ### Zakładka YAML płytki (YAML PŁYTKI)
 
 Składa konfigurację ESPHome dla nowej płytki odbiornika. Wybierz płytkę, nazwę
@@ -523,6 +561,14 @@ sprawdź i wgraj. Dodatek niczego za Ciebie nie zapisuje.
 - „Dodaj przyczynę restartu, czas pracy i wolną pamięć” (domyślnie włączone)
   dodaje encje ESPHome `debug` i `uptime`, żeby niespodziewany restart dało się
   wyjaśnić z Home Assistant.
+- **Częstotliwość (MHz)**: zostaw puste, a płytka użyje domyślnej dla trybu
+  (868,95, S1 868,30). Wpisz ją tylko dla licznika, który nadaje poza zwykłym
+  kanałem; `868,35` i `868.35` działają tak samo i trafiają do YAML jako
+  `frequency: 868.35`. Tak ustawiona płytka przestaje słyszeć zwykłe liczniki na
+  868,95, więc najlepiej użyj do tego drugiej płytki.
+- **Długie ramki (`long_gfsk_packets`)**, tylko dla płytek z SX1262: włącz je
+  tylko dla liczników wysyłających ponad ~150 bajtów, np. trójfazowego licznika
+  prądu. Puste zostawia wartość z zestawu.
 - **Własna płytka (składak)** na końcu listy płytek jest dla płytki spoza
   gotowych zestawów. Generuje tylko część radiową (MQTT, czas, SPI i
   `wmbus_radio`), opartą na zestawie wybranego układu radiowego. Najpierw utwórz
@@ -540,6 +586,14 @@ oznaczone jako słabsze przy SX1262. „Wróć do YAML” kasuje zapisaną warto
 Płytka, której firmware nie ogłasza ustawień (brak `<płytka>/diag/settings`),
 ma wyszarzony kafelek z wyjaśnieniem; trzeba ją przebudować z aktualnym
 komponentem. Pod kafelkami diagnostyka jak dotąd.
+
+**Usuń płytkę.** Płytka, która milczy od 10 minut, dostaje przycisk **Usuń
+płytkę**: dla sprzętu wymienionego albo przemianowanego. Dotąd taka płytka
+wracała po każdym restarcie, bo broker MQTT pamięta jej ostatnie wiadomości.
+Przycisk kasuje te wiadomości i encje płytki w Home Assistant; liczniki i inne
+płytki zostają. Jeśli płytka znów zacznie nadawać, pojawi się sama.
+Do tego czasu kafelek pokazuje, kiedy płytka była ostatnio słyszana, i jej
+ostatnie znane ustawienia, bez przycisków: nie ma kto przyjąć zmiany.
 
 **Więcej ustawień.** Z aktualnym firmware kafelek przełącza też diagnostykę
 płytki (`diagnostic_mode`), siłę sygnału per licznik (`publish_rssi`), a

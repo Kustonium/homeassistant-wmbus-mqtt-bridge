@@ -535,6 +535,87 @@ _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _ESPHOME_LOG = re.compile(r"^\[([A-Z])\]\[([^\]]*)\]:? ?(.*)$", re.S)
 
 
+class SpectrumBook:
+    """wmbus/<board>/spectrum(+/state) -> status_esp_spectrum.json (RAM).
+
+    The spectrum analyzer tab (spectrum.py): per board the scanner's retained
+    state and the last 15 minutes of its frames (four a second from firmware
+    with 250 ms frames, one a second from the first scanner builds). Nothing
+    goes to the data directory; a restart of the add-on starts empty, as a
+    restart of the board ends its scan.
+
+    Two files, because the tab polls the newest rows several times a second:
+      status_esp_spectrum.json       everything, rewritten at most every 2 s
+      status_esp_spectrum_live.json  state + the last LIVE_FRAMES frames per
+                                     board, rewritten at most every 0.2 s
+    Every frame gets an _id (rising, per add-on run), so the tab asks for
+    "frames after _id N" and draws only those.
+    """
+
+    KEEP_S = 900
+    MAX_FRAMES = 3600
+    MAX_PAYLOAD = 4096
+    LIVE_FRAMES = 16
+    FULL_EVERY_S = 2.0
+    LIVE_EVERY_S = 0.2
+    FILTERS = ("wmbus/+/spectrum", "wmbus/+/spectrum/state")
+
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self.live_path = live_path(path)
+        self.boards: dict = {}
+        self.last_write = 0.0
+        self.last_live = 0.0
+        self.next_id = 1
+
+    def deliver(self, topic_b: bytes, payload_b: bytes, _retain: bool = False) -> None:
+        topic = bl._s(topic_b)
+        parts = topic.split("/")
+        if len(parts) not in (3, 4) or parts[0] != "wmbus" or parts[2] != "spectrum":
+            return
+        if len(parts) == 4 and parts[3] != "state":
+            return
+        board = parts[1]
+        entry = self.boards.setdefault(board, {"state": {}, "frames": []})
+        now = bl.now()
+        if not payload_b:
+            if len(parts) == 4:  # retained state cleared
+                entry["state"] = {}
+        elif len(payload_b) <= self.MAX_PAYLOAD:
+            try:
+                data = json.loads(bl._s(payload_b))
+            except ValueError:
+                data = None
+            if isinstance(data, dict):
+                data["_rx"] = round(now, 3)
+                if len(parts) == 4:
+                    entry["state"] = data
+                else:
+                    data["_id"] = self.next_id
+                    self.next_id += 1
+                    frames = entry["frames"]
+                    frames.append(data)
+                    if len(frames) > self.MAX_FRAMES + 100 or frames[0].get("_rx", 0) < now - self.KEEP_S - 30:
+                        cut = now - self.KEEP_S
+                        entry["frames"] = [f for f in frames[-self.MAX_FRAMES:] if f.get("_rx", 0) >= cut]
+        # A state message (start, stop, end of a scan) writes both at once, so
+        # the last frame of a scan is never left behind.
+        is_state = len(parts) == 4
+        if is_state or now - self.last_live >= self.LIVE_EVERY_S:
+            live = {b: {"state": e.get("state") or {}, "frames": (e.get("frames") or [])[-self.LIVE_FRAMES:]}
+                    for b, e in self.boards.items()}
+            _replace(self.live_path, json.dumps(live, separators=(",", ":")).encode())
+            self.last_live = now
+        if is_state or now - self.last_write >= self.FULL_EVERY_S:
+            _replace(self.path, json.dumps(self.boards, separators=(",", ":")).encode())
+            self.last_write = now
+
+
+def live_path(path: str) -> str:
+    """status_esp_spectrum.json -> status_esp_spectrum_live.json"""
+    return path[:-5] + "_live.json" if path.endswith(".json") else path + ".live"
+
+
 class EspLogBook:
     """<node>/debug -> status_esp_log.tsv, the boards' own ESPHome log.
 

@@ -162,7 +162,7 @@
   --medium-warm-water: #f09040;
   --medium-water: #40c0e0;
   /* Board palette (Panel flow, board tiles) */
-  --board-10: #7ee0c3;
+  --board-10: #f2f5f8;
   --board-11: #f0a3ff;
   --board-12: #d4b85a;
   --board-3: #ff6fa5;
@@ -352,7 +352,7 @@
   --medium-heat: #bd4410;
   --medium-warm-water: #a8570a;
   --medium-water: #0a7a99;
-  --board-10: #128a6b;
+  --board-10: #1f2328;
   --board-11: #a53bc0;
   --board-12: #7d6a0e;
   --board-3: #cc2f69;
@@ -505,7 +505,7 @@
   --medium-heat: #f4a078;
   --medium-warm-water: #f4b178;
   --medium-water: #7ad3e9;
-  --board-10: #9ee8d2;
+  --board-10: #ffffff;
   --board-11: #f2acff;
   --board-12: #e1cd8b;
   --board-3: #ff90b9;
@@ -2644,16 +2644,19 @@ th.sortable:hover {
 }
 
 /* Radio environment tab: cards one under another with the usual spacing. */
-.re-page {
+.re-page,
+.sa-page {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 /* Column headers here read as words ("Płytka"), not in capitals. */
-.re-page th {
+.re-page th,
+.sa-page th {
   text-transform: none;
 }
-.re-page .card {
+.re-page .card,
+.sa-page .card {
   margin: 0;
   padding: 14px 18px;
 }
@@ -2744,6 +2747,7 @@ th.sortable:hover {
 .mt-foot { font-size: 12px; color: var(--text-soft); }
 .mt-dots { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
 .mt-dot { width: 10px; height: 10px; border-radius: 50%; }
+.board-dot { display: inline-block; width: 8px; height: 8px; margin-right: 4px; vertical-align: middle; }
 .mt-heard { font-size: 11px; color: var(--text-subtle); margin-left: 4px; }
 @keyframes flow-move { to { stroke-dashoffset: -24; } }
 @keyframes flow-wave { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
@@ -2789,3 +2793,6 @@ th.sortable:hover {
 .mbus-tools { margin-top: 14px; border: 1px solid var(--border-tools); border-radius: 12px; }
 .mbus-tools > .card { margin: 0 12px 12px; }
 .mbus-page > .mbus-untested { font-size: 12px; color: var(--text-soft); }
+
+/* Spectrum analyzer legend keys */
+.sa-key { display: inline-block; width: 14px; height: 3px; margin-right: 4px; vertical-align: middle; border-radius: 2px; }

@@ -794,7 +794,9 @@ configuration directories remain intact.
 | Status text | `<discovery_prefix>/sensor/wmbus_<id>/status/config` |
 | Status problem | `<discovery_prefix>/binary_sensor/wmbus_<id>/status_problem/config` |
 | Board coverage | `<state_prefix>/bridge/coverage/<board>/state` (+ `/attrs`) |
+| Board online | `<state_prefix>/bridge/online/<board>/state` (`ON`/`OFF`, + `/attrs`) |
 | Board coverage Discovery | `<discovery_prefix>/sensor/wmbus_<board>_meters_heard/config` |
+| Board online Discovery | `<discovery_prefix>/binary_sensor/wmbus_<board>_online/config` |
 | Search results | `search_topic`, default `wmbus/search/candidates` |
 
 Per-board coverage is its own measurement sensor: the count of **distinct

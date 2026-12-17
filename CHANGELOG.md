@@ -1,3 +1,45 @@
+## 1.6.35
+
+### Added
+- remove a board that is gone (58eabea)
+- start the decoder again when it cuts every reply wrongly (84e53f1)
+- live waterfall and a 'now' line (4b3df25)
+- spectrum analyzer names the meter behind a transmitter (09b8422)
+- spectrum analyzer tab (3b46ccb)
+- frequency and long frames fields in the board YAML generator (000a55a)
+- board colour dots from the Panel in the reception column (0e7f6ab)
+- flag a silent board - alarm, red node on the Panel, HA online sensor (f0aed1c)
+- A board that stops sending its health pulse is now flagged. After 10 minutes of silence the Boards tab shows it as an alarm with the reason (switched off, lost Wi-Fi or MQTT, or hung), and the Panel draws its node in red instead of grey. Before, a board that hung for a day still read "OK".
+- New `binary_sensor.wmbus_<board>_online` (connectivity) for every board that sends the health pulse, in the "wMBus Bridge" device. It turns off after 10 minutes without a pulse, so an automation can notify you; if the add-on itself stops, it becomes unavailable.
+- Board YAML: two new fields. **Frequency (MHz)** for a meter that sends off the usual channel (empty = the mode's default; `868,35` is written as `frequency: 868.35`), and **Long frames** (`long_gfsk_packets`) for SX1262 boards. Allowed values come from the component's manifest. The tab can also be opened pre-filled: `#esp-yaml?preset=…&listen_mode=…&frequency=…`.
+- New **Spectrum analyzer** tab (after Radio): a board with an SX1262 or LR1121 radio and `spectrum_scanner: true` sweeps the 868 MHz band on request. The tab draws the spectrum and a waterfall, lists the transmitters with their offset from the wM-Bus channel (in tolerance ±52 kHz / at the limit ±74 kHz / off the channel) and, for a meter far off its channel, gives the `frequency:` line in the Board YAML generator's syntax with a button that opens the generator filled in. The add-on keeps 15 minutes of scan in RAM only. Needs firmware with the scanner (in preparation); until then the tab is inactive and says which boards could do it.
+- Spectrum analyzer: a **Meter** column and the number above the transmitter on the chart. The scanner decodes nothing; the add-on matches its flashes with the frames the other boards received in the same seconds (from their `/rx` metadata) and names a meter after at least 3 matching flashes, below that it shows "?" and the candidates. A meter no other board hears stays unnamed.
+- Boards tab: a **Remove board** button on a board that has been quiet for 10 minutes, for one you replaced or renamed. Such a board used to come back after every restart, because the MQTT broker keeps its last messages. The button deletes them together with the board's entities in Home Assistant; meters and other boards stay, and a board that sends again appears again by itself. The tile of a quiet board now says "silent" instead of "online".
+- Boards tab: the tile of a quiet board shows when it was last heard and its last known settings, without the setting buttons. It used to look like a running board with the settings it had before, for example one moved to another MQTT broker, and the buttons did nothing.
+
+### Changed
+- Wired M-Bus: when the meters answer but the decoder cuts every reply in the wrong place ("stop byte ... is not 0x16"), the add-on now starts the decoder again by itself after two rounds without a reading, as "Save meters" did by hand. Repeats after 1, 5 and 15 minutes, then once an hour, until a meter is read; each restart is in the event list. The cause is not known yet.
+- Spectrum analyzer runs live: during a scan the tab fetches only the new rows every 0.4 s (the full page every 5 s instead of everything every 2 s), the waterfall scrolls row by row and a new **now** line shows the last second over the maximum. With scanner firmware that sends a frame every 250 ms the waterfall has four rows a second (75 s on screen); the first scanner builds with one frame a second still work. "Seen (s)" stays in seconds, so one burst over several frames counts once.
+- Received / Search: each board in the reception column now has the same colour dot as on the Panel, so a board is recognised at a glance on both tabs.
+- Board colours: the mint shade is replaced with silver (black in the light theme). Next to the blue and teal boards it looked like the same colour, so two boards could not be told apart on the Panel and in the reception column.
+
+### Fixed
+- a quiet board no longer looks like a running one (cf12e3f)
+- hide the fabrication number in the anonymised report (879a8be)
+- no verdict from one or two bursts; two tones are one meter (16f99d9)
+- factory reset keeps the boards' retained settings; no second M-Bus decoder (330bcba)
+- spectrum meter labels of close transmitters no longer overlap (050bec4)
+- spectrum tab lists boards from their health pulse; last axis label not cut (cd7bf96)
+- spectrum chart colours in style, not in SVG paint attributes (a141143)
+- replace the mint board colour, too close to blue and teal (226bac8)
+- Spectrum analyzer: a transmitter seen in fewer than 3 seconds of the scan is now marked **too little data** instead of "off the channel", and offers no YAML. The sweep catches a burst at one spot only, so one or two bursts do not show where the meter really sends. The two tones of a T1/C1/S1 meter caught apart (about 100 kHz from each other) count as one transmitter on its channel, no longer as a second one "at the limit".
+- Spectrum analyzer: while no board has the scanner, the tab now lists every board that sends its health pulse with its radio chip (it listed only boards with diagnostics on); the last frequency label of the chart is no longer cut off.
+- Spectrum analyzer: meter numbers of transmitters close to each other no longer print over each other on the chart (each takes a free lane at the top with a line to its transmitter); "?" guesses are shown in the table only.
+- "Remove all meters & reset" no longer loses the boards' listen mode, settings and spectrum analyzer: they are read from the broker again right after the reset, not only after the board or the add-on restarts.
+- Report with "Hide the meter number": a second number in the frame, such as the fabrication number, is now hidden as well, in the telegram and in the analysis. For a meter without a driver it stayed readable in both. Reports posted earlier may still contain it.
+- Stopping the wired M-Bus, LISTEN and custom-driver decoders waits until they are really gone, so a pipeline reload cannot leave a second decoder on the same M-Bus serial port.
+- Panel: the M-Bus box no longer covers the MQTT box when no radio meter is configured.
+
 ## 1.6.34
 
 ### Changed

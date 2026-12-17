@@ -591,7 +591,9 @@ _mbus_publish_telegram() {
 # keeps, so an empty name survives; the line is the last field, so `read`
 # hands it over whole, and a newline in it travels as 0x1E. python3 exits 0
 # only at the end of its input; any other exit is a crash and it is started
-# again on the same input.
+# again on the same input. It also ends when the decoder is out of step with
+# the bus (wmbus_mbus.py, MISFRAMED_MIN): start_mbus_instance then starts the
+# decoder again. The bash fallback does not do that.
 MBUS_CONSUMER="${MBUS_CONSUMER:-${BRIDGE_SCRIPT_DIR:-/usr/bin}/wmbus_mbus.py}"
 _mbus_consume_stage() {
   if [[ "${MBUS_CONSUMER_IN_PYTHON:-true}" != "true" ]] || ! command -v python3 >/dev/null 2>&1; then
@@ -603,6 +605,7 @@ _mbus_consume_stage() {
       --log="${MBUS_LOG}" --status-file="${MBUS_STATUS_FILE}" --options="${OPTIONS_JSON}" \
       --events-file="${STATUS_EVENTS_FILE}" --alias="${MBUS_BUS_ALIAS}" \
       --configured="${MBUS_METERS_OK:-0}" --skipped="${MBUS_METERS_SKIPPED:-0}" \
+      --restart-file="${MBUS_STATUS_FILE%/*}/mbus_restarts" \
       --state="${MBUS_TRAFFIC_STATE}"; do
     sleep 1
   done | {
@@ -675,13 +678,16 @@ start_mbus_instance() {
 
   (
     while true; do
-      local _t0
+      local _t0 _self="${BASHPID}"
       _t0="$(epoch_now)"
+      # _stop_children: when the consumer ends first (it asked for a restart),
+      # the decoder still holds the serial port. `wait` below waits for the
+      # whole pipeline, so the consumer's side has to stop it.
       # tee wrote the decoder's line verbatim, with no time and no boundary
       # between readings. Logging in the consumer instead lets the log carry a
       # stamp while the parser still gets the untouched line.
       ${STDBUF_BIN} /usr/bin/wmbusmeters --useconfig="${MBUS_BASE}" 2>&1 \
-        | _mbus_consume_stage &
+        | { _mbus_consume_stage; _stop_children "${_self}"; } &
       local pipeline_pid=$!
       wait "${pipeline_pid}" 2>/dev/null || true
       # Only an exiting process gets here. A vanished port does not end the
@@ -698,10 +704,7 @@ start_mbus_instance() {
 stop_mbus_instance() {
   [[ -z "${MBUS_PID}" ]] && return 0
   log "Stopping M-Bus instance (pid=${MBUS_PID})..."
-  pkill -TERM -P "${MBUS_PID}" 2>/dev/null || true
-  kill -TERM "${MBUS_PID}" 2>/dev/null || true
-  wait "${MBUS_PID}" 2>/dev/null || true
-  pkill -KILL -P "${MBUS_PID}" 2>/dev/null || true
+  _stop_supervised "${MBUS_PID}"
   MBUS_PID=""
 }
 

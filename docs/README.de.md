@@ -149,6 +149,10 @@ Verfügbar in **5 Sprachen** (EN/PL/DE/CS/SK) — Umschalter oben rechts.
 | **ZÄHLER** | Deine konfigurierten Zähler: Wert, letztes Telegramm, **EMPFANG**. |
 | **EMPFANG / SUCHE** | Erkannte Kandidaten + konfigurierte „on air"; hier Zähler hinzufügen/entfernen und angezeigte Werte filtern. |
 | **LOGS / ESP-LOGS** | Runtime-Ereignisse und ESP-Empfänger-Diagnose. **Export (anonymisiert)** im Kopf jedes Abschnitts lädt dieses Log herunter: Zählernummern durch 99000001, 99000002, … ersetzt (auch im Frame-Hex), Schlüssel, Seriennummern, IP-/MAC-Adressen und Netzwerknamen unkenntlich; vor dem Teilen bitte durchlesen. |
+| **FUNK** | Wie belebt die Funkumgebung um deine Platinen ist, verglichen mit derselben Stunde an früheren Tagen derselben Art. |
+| **SPEKTRUMANALYSATOR** | Tastet das 868-MHz-Band mit einer Platine mit `spectrum_scanner: true` ab (SX1262, LR1121): Spektrum, Wasserfall, gefundene Sender und ihre Abweichung vom wM-Bus-Kanal; für einen Zähler weit neben seinem Kanal das YAML, um ihn zu empfangen. Inaktiv, solange keine Platine den Scanner hat. |
+| **PLATINEN** | Eine Kachel je Platine mit den Einstellungen, die das Add-on ändern darf (Empfangsmodus, Diagnose), vier Statusleuchten und die Diagnose jeder Platine. |
+| **PLATINEN-YAML** | Erstellt die ESPHome-Konfiguration für eine neue Empfängerplatine aus den Vorlagen der Komponente, oder nur den Funkteil für eine eigene Platine (Eigenbau). |
 | **EINSTELLUNGEN / ÜBER** | Aktive Konfiguration, Info. |
 
 ### Die Spalte EMPFANG (was die Badges bedeuten)
@@ -243,6 +247,14 @@ und landet damit in den Langzeitstatistiken und in InfluxDB/Grafana. Das ist
 die Zahl, nach der man Platinen vergleichen sollte - der Anteil verworfener
 Frames wird *besser*, wenn eine Platine taub wird, denn ein Frame, den sie nie
 zu empfangen versucht hat, zählt auch nie als verworfen.
+
+**Lebt jede Platine noch?** Jede ESP-Platine, die den Lebenspuls sendet,
+bekommt zusätzlich `binary_sensor.wmbus_<Platine>_online` (Konnektivität). Er
+geht nach 10 Minuten ohne Puls aus - die Platine ist ausgeschaltet, hat WLAN
+oder MQTT verloren oder hängt -, damit eine Automation dich benachrichtigen
+kann. Stoppt das Add-on selbst, werden die Sensoren nicht verfügbar, statt zu
+behaupten, die Platinen liefen. Der Tab Platinen zeigt die Platine dann als
+Alarm mit der Ursache, das Panel zeichnet sie rot.
 
 **Nicht unterstützter Zähler?** Wenn ein Kandidat nie dekodiert wird (unbekannter
 Treiber / „unknown format signature"), nutzen Sie den Button **Meldung…** in
@@ -515,6 +527,37 @@ Beispielkonfigurationen haben es an. Ohne es funktioniert der Rest des Tabs, und
 die Tabelle zeigt den `diagnostic_mode` jeder Platine. Die Zählungen liegen 15 Tage lang in
 `/data/radio_env_hours.json` (einige KB). Nur Anzeige.
 
+### Tab Spektrumanalysator (SPEKTRUMANALYSATOR)
+
+Eine Platine mit SX1262- oder LR1121-Funkchip kann statt zu empfangen das
+868-MHz-Band abtasten und zeigen, welche Frequenzen belegt sind. So findest du
+Zähler, die neben ihrem Kanal senden und die ein normaler Empfänger nie hört.
+
+- Im YAML der Platine einschalten (`wmbus_radio: spectrum_scanner: true`) und
+  installieren. Ohne eine solche Platine bleibt der Tab inaktiv und nennt, welche
+  deiner Platinen es könnten (CC1101 und SX1276 nicht). Die Firmware mit dem
+  Scanner ist in Vorbereitung.
+- Platine, Bereich (ganzes Band, T1/C1 oder S1/T2) und Dauer (1, 5 oder
+  15 Minuten) wählen, dann **Scan starten**. Während des Scans empfängt diese
+  Platine keine Telegramme; die anderen empfangen normal. Danach kehrt sie von
+  selbst zum normalen Empfang zurück.
+- Das Diagramm zeigt das Maximum (jeder gesehene Sender) und den Mittelwert
+  (Rauschen) mit den Kanälen 868,30 und 868,95 und der Zählertoleranz ±52 kHz;
+  der Wasserfall die letzten 5 Minuten. Das Add-on hält 15 Minuten im Speicher.
+- **Gefundene Sender**: Frequenz, nächster Kanal, Abweichung in kHz und ppm,
+  wie viele Sekunden gesehen, Höchstpegel und Status: in der Toleranz
+  (±52 kHz), an der Grenze (±74 kHz, Empfängertoleranz) oder neben dem Kanal.
+  Für einen Zähler neben seinem Kanal gibt **YAML** die Zeilen in der Syntax des
+  Platinen-YAML-Generators, **Im Platinen-YAML öffnen** füllt den Generator
+  damit. Eine so eingestellte Platine hört die üblichen Zähler auf 868,95 nicht
+  mehr, nimm eine zweite.
+- **Zähler**: welcher Zähler ein Sender wahrscheinlich ist. Der Scanner
+  dekodiert nichts; das Add-on ordnet seine Blitze den Telegrammen zu, die deine
+  anderen Platinen in denselben Sekunden empfangen haben (braucht die
+  `/rx`-Metadaten der Platinen). Benannt ab 3 passenden Blitzen, darunter mit „?“
+  und Kandidaten. Ein Zähler, den keine andere Platine hört (weit neben seinem
+  Kanal), bleibt ohne Nummer.
+
 ### Tab Platinen-YAML (PLATINEN-YAML)
 
 Erstellt die ESPHome-Konfiguration für eine neue Empfängerplatine. Platine,
@@ -528,6 +571,14 @@ herunterladen), prüfen und installieren. Das Add-on speichert nichts für dich.
   ESPHome-`secrets.yaml` braucht.
 - „Neustartgrund, Laufzeit und freien Speicher hinzufügen“ (standardmäßig an)
   fügt ESPHome-Entitäten `debug` und `uptime` hinzu.
+- **Frequenz (MHz)**: leer lassen für den Standard des Modus (868,95, S1
+  868,30). Nur für einen Zähler ausfüllen, der neben dem üblichen Kanal sendet;
+  `868,35` und `868.35` funktionieren beide und werden als `frequency: 868.35`
+  geschrieben. Eine so eingestellte Platine hört die üblichen Zähler auf 868,95
+  nicht mehr, nimm dafür am besten eine zweite Platine.
+- **Lange Telegramme (`long_gfsk_packets`)**, nur für SX1262-Platinen: nur für
+  Zähler einschalten, die mehr als ~150 Byte senden, z. B. ein dreiphasiger
+  Stromzähler. Leer behält den Wert der Vorlage.
 - **Eigene Platine (Eigenbau)** am Ende der Platinenliste ist für eine Platine
   ohne Vorlage. Erzeugt wird nur der Funkteil (MQTT, Zeit, SPI und
   `wmbus_radio`), auf Basis der Vorlage des gewählten Funkchips. Zuerst in
@@ -542,6 +593,15 @@ Oben eine Kachel je Platine mit den Einstellungen, die die Platine vom Add-on
 ihn an die Platine, die ihn im Flash speichert und neu startet (etwa 10 s).
 Eine Platine ohne `<platine>/diag/settings` zeigt eine ausgegraute Kachel mit
 dem Grund. Darunter die Diagnose wie bisher.
+
+**Platine entfernen.** Eine Platine, die seit 10 Minuten schweigt, bekommt den
+Knopf **Platine entfernen**, etwa nach einem Austausch oder einer Umbenennung.
+Bisher kam sie nach jedem Neustart wieder, weil der MQTT-Broker ihre letzten
+Nachrichten speichert. Der Knopf löscht diese Nachrichten und die Entitäten der
+Platine in Home Assistant; Zähler und andere Platinen bleiben. Sendet die
+Platine wieder, erscheint sie von selbst.
+Bis dahin zeigt die Kachel, wann die Platine zuletzt gehört wurde, und ihre
+letzten bekannten Einstellungen, ohne Knöpfe: Niemand nimmt eine Änderung an.
 
 **Weitere Einstellungen.** Mit aktueller Firmware schaltet die Kachel auch die
 Diagnose der Platine (`diagnostic_mode`), die Signalstärke je Zähler

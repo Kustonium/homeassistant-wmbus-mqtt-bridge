@@ -148,6 +148,10 @@ Dostupné v **5 jazykoch** (EN/PL/DE/CS/SK) — prepínač vpravo hore.
 | **MERAČE** | Tvoje nakonfigurované merače: hodnota, posledný telegram, **PRÍJEM**. |
 | **PRÍJEM / HĽADANIE** | Detegovaní kandidáti + nakonfigurované „v éteri"; tu pridáš/odoberieš merače a filtruješ zobrazené hodnoty. |
 | **LOGY / ESP LOGY** | Runtime udalosti a diagnostika ESP prijímačov. **Export (anonymizovaný)** v hlavičke každej sekcie stiahne tento log s číslami meračov nahradenými 99000001, 99000002, … (aj v hex rámcov) a so zakrytými kľúčmi, sériovými číslami, adresami IP/MAC a názvami sietí; pred zdieľaním si ho prečítaj. |
+| **ÉTER** | Aký rušný je éter okolo tvojich dosiek v porovnaní s rovnakou hodinou v skorších dňoch rovnakého druhu. |
+| **ANALYZÁTOR SPEKTRA** | Prechádza pásmo 868 MHz doskou so `spectrum_scanner: true` (SX1262, LR1121): spektrum, vodopád, nájdené vysielače a ich odchýlka od kanála wM-Bus; pre merač ďaleko od kanála YAML na jeho príjem. Neaktívny, kým žiadna doska nemá skener. |
+| **DOSKY** | Dlaždica každej dosky s nastaveniami, ktoré doplnok smie meniť (režim príjmu, diagnostika), štyri stavové kontrolky a diagnostika každej dosky. |
+| **YAML DOSKY** | Zostaví konfiguráciu ESPHome pre novú prijímaciu dosku zo šablón komponentu, alebo len rádiovú časť pre vlastnú dosku (DIY). |
 | **NASTAVENIA / O PROJEKTE** | Aktívna konfigurácia, info. |
 
 ### Stĺpec PRÍJEM (čo znamenajú odznaky)
@@ -233,6 +237,13 @@ každá iná veličina, takže sa dostane do dlhodobých štatistík aj do
 InfluxDB/Grafany. Práve podľa tohto čísla má zmysel dosky porovnávať - podiel
 zahodených rámcov sa *zlepší*, keď doska ohluchne, lebo rámec, ktorý sa
 nepokúsila prijať, sa nikdy nezaráta ako zahodený.
+
+**Žije každá doska ešte?** Každá doska ESP, ktorá posiela pulz, dostane aj
+`binary_sensor.wmbus_<doska>_online` (pripojenie). Zhasne po 10 minútach bez
+pulzu - doska je vypnutá, stratila Wi-Fi alebo MQTT, alebo zamrzla -, takže vás
+automatizácia môže upozorniť. Keď sa zastaví samotný doplnok, senzory budú
+nedostupné, namiesto toho aby tvrdili, že dosky bežia. Záložka Dosky potom
+ukáže dosku ako alarm s popisom príčiny a Panel ju vykreslí načerveno.
 
 **Nepodporovaný merač?** Ak sa kandidát nikdy nedekóduje (neznámy driver /
 „unknown format signature"), použite tlačidlo **Hlásenie…** v jeho riadku:
@@ -485,6 +496,33 @@ zapnutý. Bez neho zvyšok záložky funguje a tabuľka ukazuje `diagnostic_mode
 každej dosky. Počty sa držia 15 dní v
 `/data/radio_env_hours.json` (niekoľko KB). Len zobrazenie.
 
+### Záložka Analyzátor spektra (ANALYZÁTOR SPEKTRA)
+
+Doska s rádiom SX1262 alebo LR1121 môže namiesto príjmu prechádzať pásmo
+868 MHz a ukázať, ktoré frekvencie sú obsadené. Nájdeš tak merače vysielajúce
+mimo svojho kanála, ktoré bežný prijímač nikdy nepočuje.
+
+- Zapni ho v YAML dosky (`wmbus_radio: spectrum_scanner: true`) a nahraj. Bez
+  takej dosky je záložka neaktívna a uvádza, ktoré z tvojich dosiek to vedia
+  (CC1101 a SX1276 nie). Firmware so skenerom je v príprave.
+- Vyber dosku, rozsah (celé pásmo, T1/C1 alebo S1/T2) a čas (1, 5 alebo
+  15 minút), potom **Spustiť sken**. Počas skenu táto doska neprijíma rámce;
+  ostatné prijímajú normálne. Po uplynutí času sa sama vráti k bežnému príjmu.
+- Graf ukazuje maximum (každý zachytený vysielač) a priemer (šum) s kanálmi
+  868,30 a 868,95 a toleranciou merača ±52 kHz; vodopád posledných 5 minút.
+  Doplnok drží 15 minút v pamäti.
+- **Nájdené vysielače**: frekvencia, najbližší kanál, odchýlka v kHz a ppm,
+  koľko sekúnd bol videný, maximálna úroveň a stav: v tolerancii (±52 kHz), na
+  hranici (±74 kHz, tolerancia prijímača) alebo mimo kanála. Pre merač mimo
+  kanála dá **YAML** riadky v syntaxi generátora YAML dosky a **Otvoriť v YAML
+  dosky** nimi vyplní generátor. Takto nastavená doska prestane počuť bežné
+  merače na 868,95, použi druhú dosku.
+- **Merač**: ktorý merač to pravdepodobne je. Skener nič nedekóduje; doplnok
+  páruje jeho záblesky s rámcami, ktoré tvoje ostatné dosky prijali v tých
+  istých sekundách (potrebné metadáta `/rx` z dosiek). Číslo sa objaví po
+  najmenej 3 zhodných zábleskoch, menej = „?“ a kandidáti. Merač, ktorý žiadna
+  iná doska nepočuje (ďaleko mimo kanála), zostane bez čísla.
+
 ### Záložka YAML dosky (YAML DOSKY)
 
 Zostaví konfiguráciu ESPHome pre novú prijímaciu dosku. Vyber dosku, názov
@@ -498,6 +536,14 @@ nahraj. Doplnok nič neukladá za teba.
   potrebuje tvoj `secrets.yaml` v ESPHome.
 - „Pridať dôvod reštartu, čas behu a voľnú pamäť“ (predvolene zapnuté) pridá
   entity ESPHome `debug` a `uptime`.
+- **Frekvencia (MHz)**: nechaj prázdne pre predvolenú hodnotu režimu (868,95,
+  S1 868,30). Vyplň ju len pre merač, ktorý vysiela mimo obvyklého kanála;
+  `868,35` aj `868.35` fungujú rovnako a zapíšu sa ako `frequency: 868.35`.
+  Takto nastavená doska prestane počuť bežné merače na 868,95, preto na to
+  použi druhú dosku.
+- **Dlhé rámce (`long_gfsk_packets`)**, len pre dosky s SX1262: zapni len pre
+  merače, ktoré posielajú viac ako ~150 bajtov, napr. trojfázový elektromer.
+  Prázdne ponechá hodnotu z predlohy.
 - **Vlastná doska (DIY)** na konci zoznamu dosiek je pre dosku mimo šablón.
   Vytvorí len rádiovú časť (MQTT, čas, SPI a `wmbus_radio`), postavenú na
   šablóne zvoleného rádiového čipu. Najprv vytvor základ v ESPHome (New device:
@@ -510,6 +556,14 @@ Hore dlaždica každej dosky s nastaveniami, ktoré doska dovolí meniť z dopln
 zatiaľ režim príjmu (T1, C1, oba, S1). Kliknutie ho pošle doske, tá ho uloží do
 flash a reštartuje sa (asi 10 s). Doska bez `<doska>/diag/settings` má sivú
 dlaždicu s vysvetlením. Pod dlaždicami diagnostika ako doteraz.
+
+**Odstrániť dosku.** Doska, ktorá 10 minút mlčí, dostane tlačidlo **Odstrániť
+dosku**, napríklad po výmene alebo premenovaní. Doteraz sa po každom reštarte
+vracala, pretože MQTT broker si pamätá jej posledné správy. Tlačidlo zmaže tieto
+správy a entity dosky v Home Assistante; merače a ostatné dosky zostanú. Ak
+doska začne znova vysielať, objaví sa sama.
+Dovtedy dlaždica ukazuje, kedy bola doska naposledy počutá, a jej posledné
+známe nastavenia, bez tlačidiel: zmenu nemá kto prijať.
 
 **Ďalšie nastavenia.** S aktuálnym firmvérom dlaždica prepína aj diagnostiku
 dosky (`diagnostic_mode`), silu signálu po meračoch (`publish_rssi`) a podľa

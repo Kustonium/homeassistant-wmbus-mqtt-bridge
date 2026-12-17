@@ -273,9 +273,6 @@ start_listen_instance() {
 stop_listen_instance() {
   [[ -z "${LISTEN_PID}" ]] && return 0
   log "Stopping parallel LISTEN instance (pid=${LISTEN_PID})..."
-  pkill -TERM -P "${LISTEN_PID}" 2>/dev/null || true
-  kill -TERM "${LISTEN_PID}" 2>/dev/null || true
-  wait "${LISTEN_PID}" 2>/dev/null || true
-  pkill -KILL -P "${LISTEN_PID}" 2>/dev/null || true
+  _stop_supervised "${LISTEN_PID}"
   LISTEN_PID=""
 }
