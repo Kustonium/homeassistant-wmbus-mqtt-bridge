@@ -109,6 +109,15 @@ start_mqtt_publisher() {
   log "MQTT: persistent publisher ready (one broker connection for all publishes; Discovery in Python: ${MQTT_PUB_DEC}; ESP subscriptions in it: ${MQTT_PUB_BOOKS}; RAW stream from it: $([[ -n "${MQTT_PUB_RAW_PORT}" ]] && echo true || echo false))"
 }
 
+# Have the publisher subscribe again: the broker then replays its retained
+# messages (a board's config and settings, the spectrum analyzer's state).
+# After a wipe of the status files nothing else brings them back - a board
+# sends them once, when it connects.
+mqtt_publisher_resubscribe() {
+  [[ "${MQTT_PUB_BOOKS:-false}" == "true" && -n "${MQTT_PUBLISHER_PID:-}" ]] || return 0
+  pkill -USR1 -P "${MQTT_PUBLISHER_PID}" 2>/dev/null || true
+}
+
 # The RAW stream of the decoder and of the parallel LISTEN instance, as
 # `mosquitto_sub -t RAW_TOPIC -F '%p'` prints it: from the publisher, which
 # subscribes RAW_TOPIC on its own connection, when it announced a raw port;
@@ -206,6 +215,7 @@ _mqtt_publisher_books() {
     --arg suggestion_file "${RUNTIME:-${BASE}}/status_esp_suggestion.json" \
     --arg boot_file "${RUNTIME:-${BASE}}/status_esp_boot.json" \
     --arg esp_log_file "${WEBUI_LOG_DIR:+${WEBUI_LOG_DIR}/status_esp_log.tsv}" \
+    --arg spectrum_file "${WEBUI_LOG_DIR:+${WEBUI_LOG_DIR}/status_esp_spectrum.json}" \
     --arg config_file "${STATUS_ESP_CONFIG_FILE}" --arg diag_hist "${ESP_DIAG_HISTORY_FILE}" \
     --arg settings_file "${STATUS_ESP_SETTINGS_FILE:-}" \
     --arg broker_info "${STATUS_BROKER_INFO_FILE}" \
@@ -220,6 +230,8 @@ _mqtt_publisher_books() {
        meter_snapshot: {filter: "wmbus/+/diag/meter_snapshot", no_retained: false, file: $snapshot_file},
        # ESPHome log_topic default: <node name>/debug (esp_books.EspLogBook).
        esp_log: {filter: "+/debug", file: $esp_log_file},
+       # Spectrum analyzer (esp_books.SpectrumBook, filters fixed there): RAM only.
+       spectrum: {file: $spectrum_file},
        ha_presence: {filter: $ha_topic, no_retained: false, format: "payload",
                      presence_file: $presence_file},
        # One filter for both of the loop: wmbus/+/diag/# matches the bare
@@ -490,6 +502,54 @@ wait_for_mqtt() {
   status_add_event "error" "MQTT broker not available"
   write_status_json
   return 1
+}
+
+# Stop a supervisor subshell ($1) and everything it started, and return only
+# when all of it is gone (SIGKILL after about 3 s). The children are listed
+# first: once the supervisor is dead they belong to init and `pkill -P` finds
+# none of them. A decoder that was slow to act on SIGTERM then outlived the stop, and
+# on the wired M-Bus a second one was started on the same serial port.
+_stop_supervised() {
+  local parent="$1"
+  local -a children=()
+  mapfile -t children < <(pgrep -P "${parent}" 2>/dev/null)
+  # The supervisor first, so that it does not start its decoder again.
+  kill -TERM "${parent}" 2>/dev/null || true
+  wait "${parent}" 2>/dev/null || true
+  _stop_pids "${children[@]}"
+}
+
+# The same for the other processes a supervisor ($1) started, called from one
+# of them: the stage of a pipeline that ended before the rest of it.
+_stop_children() {
+  local child self="${BASHPID}"
+  local -a children=()
+  while read -r child; do
+    [[ "${child}" == "${self}" ]] || children+=("${child}")
+  done < <(pgrep -P "$1" 2>/dev/null)
+  _stop_pids "${children[@]}"
+}
+
+# SIGTERM to the given processes, SIGKILL to those still there after about 3 s.
+_stop_pids() {
+  local child _i alive
+  local -a children=("$@")
+  for child in "${children[@]}"; do
+    kill -TERM "${child}" 2>/dev/null || true
+  done
+  for (( _i = 0; _i < 30; _i++ )); do
+    alive=false
+    for child in "${children[@]}"; do
+      kill -0 "${child}" 2>/dev/null && alive=true
+    done
+    [[ "${alive}" == "true" ]] || return 0
+    sleep 0.1
+  done
+  for child in "${children[@]}"; do
+    kill -KILL "${child}" 2>/dev/null || true
+  done
+  (( ${#children[@]} > 0 )) && sleep 0.2  # the kernel closes its files
+  return 0
 }
 
 # The soft reload's kill: SIGTERM to the direct children of the main shell

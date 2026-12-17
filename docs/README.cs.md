@@ -148,6 +148,10 @@ Dostupné v **5 jazycích** (EN/PL/DE/CS/SK) — přepínač vpravo nahoře.
 | **MĚŘIČE** | Tvé nakonfigurované měřiče: hodnota, poslední telegram, **PŘÍJEM**. |
 | **PŘÍJEM / HLEDÁNÍ** | Detekovaní kandidáti + nakonfigurované „v éteru"; zde přidáš/odebereš měřiče a filtruješ zobrazené hodnoty. |
 | **LOGY / ESP LOGY** | Runtime události a diagnostika ESP přijímačů. **Export (anonymizovaný)** v záhlaví každé sekce stáhne tento log s čísly měřičů nahrazenými 99000001, 99000002, … (i v hex rámců) a se zakrytými klíči, sériovými čísly, adresami IP/MAC a názvy sítí; před sdílením si ho přečti. |
+| **ÉTER** | Jak rušný je éter kolem tvých desek ve srovnání se stejnou hodinou v dřívějších dnech stejného druhu. |
+| **ANALYZÁTOR SPEKTRA** | Projíždí pásmo 868 MHz deskou se `spectrum_scanner: true` (SX1262, LR1121): spektrum, vodopád, nalezené vysílače a jejich odchylka od kanálu wM-Bus; pro měřič daleko od kanálu YAML pro jeho příjem. Neaktivní, dokud žádná deska nemá skener. |
+| **DESKY** | Dlaždice každé desky s nastaveními, která doplněk smí měnit (režim příjmu, diagnostika), čtyři stavové kontrolky a diagnostika každé desky. |
+| **YAML DESKY** | Sestaví konfiguraci ESPHome pro novou přijímací desku ze šablon komponenty, nebo jen rádiovou část pro vlastní desku (DIY). |
 | **NASTAVENÍ / O PROJEKTU** | Aktivní konfigurace, info. |
 
 ### Sloupec PŘÍJEM (co znamenají odznaky)
@@ -234,6 +238,13 @@ každá jiná veličina, takže se dostane do dlouhodobých statistik i do
 InfluxDB/Grafany. Právě podle tohoto čísla má smysl desky porovnávat - podíl
 zahozených rámců se *zlepší*, když deska ohluchne, protože rámec, který se
 nepokusila přijmout, se nikdy nezapočítá jako zahozený.
+
+**Žije každá deska ještě?** Každá deska ESP, která posílá puls, dostane také
+`binary_sensor.wmbus_<deska>_online` (připojení). Zhasne po 10 minutách bez
+pulsu - deska je vypnutá, ztratila Wi-Fi nebo MQTT, nebo zamrzla -, takže vás
+automatizace může upozornit. Když se zastaví samotný doplněk, senzory budou
+nedostupné, místo aby tvrdily, že desky běží. Záložka Desky pak ukáže desku
+jako alarm s popisem příčiny a Panel ji vykreslí červeně.
 
 **Nepodporovaný měřič?** Pokud se kandidát nikdy nedekóduje (neznámý driver /
 „unknown format signature"), použijte tlačítko **Hlášení…** v jeho řádku:
@@ -483,6 +494,33 @@ vyžadují `diagnostic_mode: normal` na ESP; ukázkové konfigurace ho mají zap
 Bez něj zbytek záložky funguje a tabulka ukazuje `diagnostic_mode` každé desky. Počty se drží 15 dní v
 `/data/radio_env_hours.json` (několik KB). Jen zobrazení.
 
+### Záložka Analyzátor spektra (ANALYZÁTOR SPEKTRA)
+
+Deska s rádiem SX1262 nebo LR1121 může místo příjmu projíždět pásmo 868 MHz a
+ukázat, které frekvence jsou obsazené. Najdeš tak měřiče vysílající mimo svůj
+kanál, které běžný přijímač nikdy neslyší.
+
+- Zapni ho v YAML desky (`wmbus_radio: spectrum_scanner: true`) a nahraj. Bez
+  takové desky je záložka neaktivní a uvádí, které z tvých desek to umí (CC1101
+  a SX1276 ne). Firmware se skenerem je v přípravě.
+- Vyber desku, rozsah (celé pásmo, T1/C1 nebo S1/T2) a dobu (1, 5 nebo
+  15 minut), pak **Spustit sken**. Během skenu tato deska nepřijímá rámce;
+  ostatní přijímají normálně. Po uplynutí doby se sama vrátí k běžnému příjmu.
+- Graf ukazuje maximum (každý zachycený vysílač) a průměr (šum) s kanály 868,30
+  a 868,95 a tolerancí měřiče ±52 kHz; vodopád posledních 5 minut. Doplněk drží
+  15 minut v paměti.
+- **Nalezené vysílače**: frekvence, nejbližší kanál, odchylka v kHz a ppm, kolik
+  sekund byl viděn, maximální úroveň a stav: v toleranci (±52 kHz), na hranici
+  (±74 kHz, tolerance přijímače) nebo mimo kanál. Pro měřič mimo kanál dá
+  **YAML** řádky v syntaxi generátoru YAML desky a **Otevřít v YAML desky** jimi
+  vyplní generátor. Takto nastavená deska přestane slyšet běžné měřiče na
+  868,95, použij druhou desku.
+- **Měřič**: který měřič to pravděpodobně je. Skener nic nedekóduje; doplněk
+  páruje jeho záblesky s rámci, které tvé ostatní desky přijaly ve stejných
+  sekundách (potřebná metadata `/rx` z desek). Číslo se objeví po nejméně
+  3 shodných záblescích, méně = „?“ a kandidáti. Měřič, který žádná jiná deska
+  neslyší (daleko mimo kanál), zůstane bez čísla.
+
 ### Záložka YAML desky (YAML DESKY)
 
 Sestaví konfiguraci ESPHome pro novou přijímací desku. Vyber desku, název
@@ -496,6 +534,13 @@ Doplněk nic neukládá za tebe.
   potřebuje tvůj `secrets.yaml` v ESPHome.
 - „Přidat důvod restartu, dobu běhu a volnou paměť“ (ve výchozím stavu zapnuto)
   přidá entity ESPHome `debug` a `uptime`.
+- **Frekvence (MHz)**: nech prázdné pro výchozí hodnotu režimu (868,95, S1
+  868,30). Vyplň ji jen pro měřič, který vysílá mimo obvyklý kanál; `868,35` i
+  `868.35` fungují stejně a zapíšou se jako `frequency: 868.35`. Takto nastavená
+  deska přestane slyšet běžné měřiče na 868,95, proto na to použij druhou desku.
+- **Dlouhé rámce (`long_gfsk_packets`)**, jen pro desky s SX1262: zapni jen pro
+  měřiče, které posílají více než ~150 bajtů, např. třífázový elektroměr. Prázdné
+  ponechá hodnotu z předlohy.
 - **Vlastní deska (DIY)** na konci seznamu desek je pro desku mimo šablony.
   Vytvoří jen rádiovou část (MQTT, čas, SPI a `wmbus_radio`), postavenou na
   šabloně zvoleného rádiového čipu. Nejdřív vytvoř základ v ESPHome (New device:
@@ -508,6 +553,14 @@ Nahoře dlaždice každé desky s nastaveními, která deska dovolí měnit z do
 zatím režim příjmu (T1, C1, oba, S1). Kliknutí ho pošle desce, ta ho uloží do
 flash a restartuje se (asi 10 s). Deska bez `<deska>/diag/settings` má šedou
 dlaždici s vysvětlením. Pod dlaždicemi diagnostika jako dosud.
+
+**Odebrat desku.** Deska, která 10 minut mlčí, dostane tlačítko **Odebrat
+desku**, například po výměně nebo přejmenování. Dosud se po každém restartu
+vracela, protože MQTT broker si pamatuje její poslední zprávy. Tlačítko smaže
+tyto zprávy a entity desky v Home Assistantu; měřiče a ostatní desky zůstanou.
+Pokud deska začne znovu vysílat, objeví se sama.
+Do té doby dlaždice ukazuje, kdy byla deska naposledy slyšena, a její poslední
+známá nastavení, bez tlačítek: změnu nemá kdo přijmout.
 
 **Další nastavení.** S aktuálním firmwarem dlaždice přepíná také diagnostiku
 desky (`diagnostic_mode`), sílu signálu po měřičích (`publish_rssi`) a podle

@@ -34,7 +34,7 @@ import os
 import re
 import sys
 import time
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 import bridge_ledger as bl
 
@@ -111,6 +111,21 @@ def silent_meter(line: str) -> str:
     return rest.rsplit(" ", 1)[0]
 
 
+# The decoder can start out of step with the bus: the meters answer, but it
+# cuts every reply in the wrong place ("stop byte (0x68) at pos 109 is not
+# 0x16") and reports them all as silent, for hours (seen 14-15.12.2026). Why
+# one start is in step and the next is not is not known; a new start is what
+# brings it back. So: at least this many badly cut replies and this many
+# rounds of silent meters, with no telegram in between, end the consumer, and
+# the supervisor (start_mbus_instance) starts the decoder again.
+MISFRAMED_MIN = 2
+SILENT_ROUNDS = 2
+# Seconds since the previous such restart before the next one; the last value
+# repeats. A telegram starts the count over. A broken bus must not be
+# restarted every minute.
+RESTART_GAP_S = (0, 60, 300, 900, 3600)
+
+
 class MbusBook:
     def __init__(self, a: argparse.Namespace, out=None, err=None) -> None:
         self.a = a
@@ -124,6 +139,46 @@ class MbusBook:
         self.last_silent: Dict[str, int] = {}
         self.last_event: Dict[str, str] = {}  # name -> "ok" | "silent"
         self.clash: Dict[str, str] = {}
+        self.misframed = 0  # badly cut replies since the last telegram
+        self.silent = 0     # unanswered polls since the last telegram
+        self.restart = False  # run() ends, the supervisor starts the decoder again
+
+    def _restarts(self) -> Tuple[int, int]:
+        """(restarts since the last telegram, epoch of the last one)."""
+        try:
+            with open(self.a.restart_file, encoding="utf-8") as fh:
+                n, at = fh.read().split()
+            return int(n), int(at)
+        except (OSError, ValueError):
+            return 0, 0
+
+    def _in_step(self) -> None:
+        self.misframed = self.silent = 0
+        if self.a.restart_file:
+            try:
+                os.unlink(self.a.restart_file)
+            except OSError:
+                pass
+
+    def _check_out_of_step(self) -> None:
+        if not self.a.restart_file or self.misframed < MISFRAMED_MIN:
+            return
+        if self.silent < SILENT_ROUNDS * max(1, int(self.a.configured or 0)):
+            return
+        n, at = self._restarts()
+        now = int(bl.now())
+        # A clock set back must not hold the restart for good.
+        if n and 0 <= now - at < RESTART_GAP_S[min(n, len(RESTART_GAP_S) - 1)]:
+            return
+        try:
+            _write_atomic(self.a.restart_file, f"{n + 1} {now}\n")
+        except OSError:
+            return  # without the count there is no limit
+        msg = (f"M-Bus: the meters answer, but the decoder cuts their replies in the wrong place "
+               f"({self.misframed}x) -> starting it again (restart {n + 1})")
+        print(f"[wmbus-bridge][WARN] {msg}", file=self.err, flush=True)
+        bl.append_event(self.a.events_file, "warn", msg)
+        self.restart = True
 
     def request(self, *fields: str) -> None:
         try:
@@ -169,6 +224,7 @@ class MbusBook:
             self.since_trim = 0
             self.trim()
         if self.is_telegram(line):
+            self._in_step()
             meter = bl.normalize_id(bl.jq_r(line, (".id",)))
             name = bl.jq_r(line, (".name",))
             if name and meter:
@@ -203,6 +259,10 @@ class MbusBook:
                 self.state = "partial" if "ok" in self.last_event.values() else "no_reply"
             # Written on every silence: the meter's own timestamp moved.
             self.write_status(self.state)
+            self.silent += 1
+            self._check_out_of_step()
+        elif "(mbus) stop byte" in line:
+            self.misframed += 1
         elif "no bus specified for meter" in line or "SpecifiedDeviceNotFound" in line:
             self.set_state("bus_down")
         self.request("log", "", "", line)
@@ -525,6 +585,8 @@ def run(book: MbusBook, stream=None) -> None:
             book.line(bl._s(raw[:-1]))
         except Exception as exc:  # one bad line must not stop the console
             print(f"[wmbus-bridge][WARN] M-Bus: decoder line skipped: {exc!r}", file=sys.stderr, flush=True)
+        if book.restart:
+            return
 
 
 def main(argv=None) -> int:
@@ -536,6 +598,7 @@ def main(argv=None) -> int:
     c.add_argument("--alias", default="MAIN")
     c.add_argument("--configured", default="0")
     c.add_argument("--skipped", default="0")
+    c.add_argument("--restart-file", default="", help="count and time of the decoder restarts; empty = never restart")
     c.add_argument("--state", default="starting", help="MBUS_TRAFFIC_STATE when the instance starts")
     g = sub.add_parser("config", help="wmbusmeters.conf and the meter files of the M-Bus instance")
     for name in ("options", "conf", "meter-dir", "status-file", "events-file"):

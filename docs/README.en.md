@@ -149,6 +149,9 @@ Available in **5 languages** (EN/PL/DE/CS/SK) — switcher in the top-right corn
 | **RECEIVING / SEARCH** | Detected candidates + configured-on-air; add/remove meters and filter displayed values here. |
 | **LOGS / ESP LOGS** | Runtime events and ESP receiver diagnostics. **Export (anonymised)** in each section head downloads that log with meter numbers replaced by 99000001, 99000002, … (also inside frame hex) and keys, serial numbers, IP/MAC addresses and network names masked; read it before you share it. |
 | **RADIO** | How busy the air around your boards is against the same hour on earlier days of the same kind. |
+| **SPECTRUM ANALYZER** | Sweeps the 868 MHz band with a board that has `spectrum_scanner: true` (SX1262, LR1121): spectrum, waterfall, transmitters found and their offset from the wM-Bus channel; for a meter far off its channel, the YAML to receive it. Inactive while no board has the scanner. |
+| **BOARDS** | A tile per board with the settings it lets the add-on change (listen mode, diagnostics), four status lights and the diagnostics of each board. |
+| **BOARD YAML** | Builds the ESPHome configuration for a new receiver board from the component's own presets, or only the radio part for your own (DIY) board. |
 | **SETTINGS / ABOUT** | Active configuration, info. |
 
 ### The RECEPTION column (what the badges mean)
@@ -240,6 +243,14 @@ lands in long-term statistics and in InfluxDB/Grafana if you use them. This
 is the number worth comparing boards on - the percentage of dropped frames
 gets *better* when a board goes deaf, because a frame it never tried to
 receive is never counted as dropped.
+
+**Is each board still alive?** Every ESP board that sends the health pulse
+also gets a `binary_sensor.wmbus_<board>_online` (connectivity). It turns off
+after 10 minutes without a pulse - the board is switched off, has lost Wi-Fi or
+MQTT, or has hung - so an automation can notify you. If the add-on itself
+stops, the sensors become unavailable instead of claiming the boards are fine.
+The Boards tab then shows the board as an alarm with the reason and the Panel draws
+it in red.
 
 **Unsupported meter?** If a candidate never decodes (unknown driver / "unknown
 format signature"), use the **Report…** button in its row: the add-on builds a
@@ -508,6 +519,36 @@ from the received frames, and the board table shows each board's
 in `/data/radio_env_hours.json` (a few kilobytes). Display only: nothing in
 reception changes.
 
+### Spectrum analyzer tab (SPECTRUM ANALYZER)
+
+A board with an SX1262 or LR1121 radio can sweep the 868 MHz band instead of
+receiving and show which frequencies are busy. It finds meters that send off
+their channel, which a normal receiver never hears.
+
+- Turn it on in the board's YAML (`wmbus_radio: spectrum_scanner: true`) and
+  install it. Without such a board the tab stays inactive and says which of your
+  boards could do it (CC1101 and SX1276 cannot). The firmware with the scanner
+  is in preparation.
+- Pick the board, the range (whole band, T1/C1 or S1/T2) and the time (1, 5 or
+  15 minutes), then **Start scan**. While it scans, that board receives no
+  frames; the others receive as usual. When the time is up it goes back to
+  normal reception by itself.
+- The chart shows the maximum (every transmitter seen) and the average (noise)
+  with the channels 868.30 and 868.95 and the meter tolerance ±52 kHz; the
+  waterfall shows the last 5 minutes. The add-on keeps 15 minutes in memory.
+- **Transmitters found**: frequency, nearest channel, offset in kHz and ppm,
+  how many seconds it was seen, maximum level and a status: in tolerance
+  (±52 kHz), at the limit (±74 kHz, the receiver's tolerance) or off the
+  channel. For a meter off its channel, **YAML** gives the lines to add, in the
+  Board YAML generator's own syntax, and **Open in Board YAML** fills the
+  generator with them. A board set to that frequency stops hearing the usual
+  868.95 meters, so use a second board.
+- **Meter**: which meter a transmitter probably is. The scanner decodes nothing;
+  the add-on matches its flashes with the frames your other boards received in
+  the same seconds (needs the boards' `/rx` metadata). Named after at least 3
+  matching flashes, with "?" and the candidates below that. A meter no other
+  board hears, far off its channel, stays unnamed.
+
 ### Board YAML tab (BOARD YAML)
 
 Builds the ESPHome configuration for a new receiver board. Pick the board, a
@@ -523,6 +564,13 @@ download it), check it and install it. The add-on writes nothing for you.
 - "Add restart reason, uptime and free memory" (on by default) adds ESPHome
   `debug` and `uptime` entities, so an unexpected restart can be explained from
   Home Assistant.
+- **Frequency (MHz)**: leave it empty for the mode's default (868.95, S1
+  868.30). Fill it in only for a meter that sends off the usual channel; `868,35`
+  and `868.35` both work and are written as `frequency: 868.35`. A board set
+  this way stops hearing the usual 868.95 meters, so use a second board for it.
+- **Long frames (`long_gfsk_packets`)**, offered for SX1262 boards only: turn it
+  on only for meters that send more than about 150 bytes, such as a three-phase
+  electricity meter. Empty keeps the preset's value.
 - **Own board (DIY)** at the end of the board list is for a board that is not
   among the presets. It generates only the radio half (MQTT, time, SPI and
   `wmbus_radio`), built on the preset of the chosen radio chip. Create the base
@@ -539,6 +587,14 @@ the board reports. S1 is greyed out on CC1101 and marked as weaker on SX1262.
 "Back to YAML" drops the stored value. A board whose firmware does not announce
 settings (no `<board>/diag/settings`) shows a greyed tile with that reason;
 rebuild it with the current component. Below the tiles, the diagnostics as before.
+
+**Remove board.** A board that has been quiet for 10 minutes gets a **Remove
+board** button, for one you replaced or renamed. Without it the board came back
+after every restart, because the MQTT broker keeps its last messages. The button
+deletes those messages and the board's entities in Home Assistant; meters and
+other boards stay. If the board sends again, it appears again by itself.
+Until then the tile shows when the board was last heard and its last known
+settings, without the buttons: there is no board to take a change.
 
 **More settings.** With current firmware the tile also switches the board's
 diagnostics (`diagnostic_mode`), its signal strength per meter

@@ -186,6 +186,9 @@ STATUS_ESP_BOOT_FILE = RUNTIME / "status_esp_boot.json"
 # <node>/debug and the decoding wmbusmeters' output. Kept only when RUNTIME is
 # a RAM directory, never on the data disk.
 STATUS_ESP_LOG_FILE = RUNTIME / "status_esp_log.tsv"
+# Spectrum analyzer frames (esp_books.SpectrumBook), RAM only like the log.
+STATUS_ESP_SPECTRUM_FILE = RUNTIME / "status_esp_spectrum.json"
+STATUS_ESP_SPECTRUM_LIVE_FILE = RUNTIME / "status_esp_spectrum_live.json"  # esp_books.live_path
 WMBUSMETERS_LOG_FILE = RUNTIME / "wmbusmeters.log"
 # Per-candidate preview values written by short-lived one-shot decoders
 # using PREVIEW_BASE/etc/wmbusmeters.d/.
@@ -577,10 +580,61 @@ ANON_METER_ID = "99999999"
 ANON_FIELD_VALUE = "[redacted]"
 _ANON_REPORT_FIELD_RE = re.compile(
     r'(?i)(?<![A-Za-z0-9_])'
-    r'(?P<label>["\']?(?:serial_number|prefix|fabrication_no)["\']?)'
+    r'(?P<label>["\']?(?:serial_number|prefix|fabrication_no|enhanced_identification)["\']?)'
     r'(?P<separator>\s*[:=]\s*["\']?)'
     r'(?P<value>[^"\'\s,}\]]+)'
 )
+
+
+# `--analyze` lines that announce or hold an identifier. A record is printed as
+# "042   : 78 vif (Fabrication no)" and then "043 C?: 56258557": the second line
+# names no field unless a driver matched it, so the vif line has to be read.
+_ANON_VIF_RE = re.compile(
+    r"^\d{3,}\s+: [0-9A-Fa-f]+ vife? "
+    r"\((?:Fabrication no|Enhanced identification|Customer location|Customer)\)")
+_ANON_VALUE_RE = re.compile(r"^(?P<pos>\d{3,}) C[?!]: ?(?P<hex>[0-9A-Fa-f]{2,})(?![0-9A-Fa-f])")
+_ANON_HEADER_ID_RE = re.compile(
+    r"^(?P<pos>\d{3,})\s+: (?P<hex>[0-9A-Fa-f]{8}) (?:dll|tpl|ell)-id\b")
+_ANON_TELEGRAM_RE = re.compile(r"^telegram=\|(?P<raw>[0-9A-Fa-f]+)\|", re.MULTILINE)
+
+
+def _mask_identifier_bytes(report: str) -> str:
+    """Overwrite with 9s the bytes the analysis shows to be an identifier other
+    than the meter number: a fabrication number, a customer number, the id in a
+    second header. Masks them in the analysis, at the same place in the telegram
+    and where the decoded number is printed. In an encrypted telegram the bytes
+    at that place are ciphertext and stay."""
+    found = []  # (position in the frame, hex as printed)
+    in_record = False
+    for line in report.split("\n"):
+        header = _ANON_HEADER_ID_RE.match(line)
+        if header:
+            found.append((int(header["pos"]), header["hex"]))
+            continue
+        value = _ANON_VALUE_RE.match(line)
+        if value:
+            if in_record or _ANON_REPORT_FIELD_RE.search(line):
+                found.append((int(value["pos"]), value["hex"]))
+            in_record = False
+        elif _ANON_VIF_RE.match(line):
+            in_record = True
+
+    out = report
+    for pos, text in found:
+        pairs = [text[i:i + 2] for i in range(0, len(text), 2)]
+        if len(set(pairs)) == 1:
+            continue  # 00000000 / FFFFFFFF (not set), or the stand-in itself
+        nines = "9" * len(text)
+        telegram = _ANON_TELEGRAM_RE.search(out)
+        if telegram:
+            at = telegram.start("raw") + 2 * pos
+            if out[at:at + len(text)].lower() == text.lower():
+                out = out[:at] + nines + out[at + len(text):]
+        out = re.sub(rf"(?m)^(0*{pos}\s*(?:C[?!])?\s*: ?){re.escape(text)}",
+                     lambda m: m.group(1) + nines, out)
+        if len(text) >= 8:  # the number as printed; shorter ones match by chance
+            out = re.sub(re.escape("".join(reversed(pairs))), nines, out, flags=re.IGNORECASE)
+    return out
 
 
 def _anonymize_report(report: str, mid: str) -> str:
@@ -591,13 +645,15 @@ def _anonymize_report(report: str, mid: str) -> str:
     (50492603), in any letter case. The rest of the frame stays as received;
     an encrypted payload does not decrypt with the stand-in number (the AES IV
     holds the A-field), which matters little as the key is never in a report.
-    Decoder output can also expose manufacturer-specific identifiers outside
-    the A-field, so their labelled values are redacted as well. This remains a
+    Decoder output can also expose other identifiers outside the A-field, so
+    their labelled values are redacted, and their bytes are masked in the
+    analysis and in the telegram (_mask_identifier_bytes). This remains a
     best-effort aid: the UI tells the user to review the report before sharing."""
     out = report
     for form in {mid, _id_le_hex(mid)}:
         if form:
             out = re.sub(re.escape(form), ANON_METER_ID, out, flags=re.IGNORECASE)
+    out = _mask_identifier_bytes(out)
     out = _ANON_REPORT_FIELD_RE.sub(
         lambda match: f"{match.group('label')}{match.group('separator')}{ANON_FIELD_VALUE}",
         out,
@@ -1185,6 +1241,7 @@ def external_driver_matches(decode: bool = True) -> dict:
 import radio_env as _re  # noqa: E402
 import board_lights as _bl  # noqa: E402
 import esp_yaml as _ey  # noqa: E402
+import spectrum as _sp  # noqa: E402
 
 BOARD_LIGHTS_FILE = Path(os.environ.get("BOARD_LIGHTS_FILE", str(BASE / "board_lights_hours.json")))
 BOARD_LIGHTS_NOW_FILE = Path(os.environ.get("BOARD_LIGHTS_NOW_FILE", str(RUNTIME / "status_board_lights_now.json")))
@@ -1292,7 +1349,10 @@ def radio_env_payload(now: int | None = None, band: str = "all") -> dict:
     first = min((r[0] for rows in boards.values() for r in rows), default=now)
     configs = _esp_diag_config()
     out = []
+    hidden = _hidden_boards()
     for name, rows in sorted(boards.items()):
+        if name in hidden:
+            continue
         by = {r[0]: r for r in rows}
         cur, prev = by.get(cur_hour), by.get(cur_hour - 3600)
         last = max((r[0] for r in rows), default=0)
@@ -4133,6 +4193,8 @@ def state(include_ignored: bool = False) -> dict:
     for _blist in _band_sec_by_id.values():
         _blist.sort(key=lambda b: _band_order.get(b["band"], 9))
 
+    _hidden = _hidden_boards()
+
     def _rx_esps(mid: str) -> list:
         _per = reception_by_esp.get(mid)
         if not _per:
@@ -4144,7 +4206,8 @@ def state(include_ignored: bool = False) -> dict:
         return [{"esp": k, **v, "listen": _rx_bands_by_pair.get((mid, k), ""),
                  "bands": _rx_band_stats_by_pair.get((mid, k), [])}
                 for k, v in sorted(_per.items(),
-                                   key=lambda kv: (-kv[1]["count"], kv[0]))]
+                                   key=lambda kv: (-kv[1]["count"], kv[0]))
+                if k not in _hidden]
 
     for c in candidates:
         c["ignored"] = "true" if c.get("id") in ignored else "false"
@@ -4807,6 +4870,118 @@ ESP_DIAG_REBOOT_ALARM = 3
 # that interval are the signature of an MQTT-only receiver with a bare `api:`.
 ESP_DIAG_API_TIMEOUT_LO_S = 840
 ESP_DIAG_API_TIMEOUT_HI_S = 960
+# A board whose /health pulse (every 60 s) has been silent this long is down:
+# off, off Wi-Fi/MQTT, or hung. Without this the status column judged only
+# sequence gaps and restarts, so a board that hung for a whole day (no events,
+# hence no gaps, and no restart) still read "OK". 10 minutes rides out a Wi-Fi
+# reconnect or a broker restart without flagging them.
+ESP_DIAG_SILENT_S = 600
+
+
+# A board known only from its retained diag/config (after an add-on restart)
+# may be one whose first pulse is still on the way; three pulse periods.
+BOARD_LEARNED_GRACE_S = 180
+# "<board>\t<epoch>" rows: boards taken off the lists in the Boards tab. Plain
+# text, because bridge-lib/09-discovery.sh reads it as well.
+REMOVED_BOARDS_FILE = BASE / "removed_boards.tsv"
+
+
+def _board_last_alive() -> dict:
+    """Newest sign of life per board: pulse, received frame or telegram.
+    Retained messages do not count, the broker repeats them for ever."""
+    out: dict[str, int] = {}
+
+    def seen(name: object, epoch: object) -> None:
+        name = str(name or "").strip()
+        if name:
+            out[name] = max(out.get(name, 0), safe_int(epoch))
+
+    health = read_json(STATUS_ESP_HEALTH_JSON)
+    for name, pulse in (health if isinstance(health, dict) else {}).items():
+        if isinstance(pulse, dict):
+            seen(name, pulse.get("_bridge_rx_epoch"))
+    for row in read_tsv(STATUS_ESP_RX_SEQUENCE_FILE,
+                        ["source", "boot_id", "last_seq", "missing", "out_of_order", "last_seen"]):
+        seen(row.get("source"), row.get("last_seen"))
+    for row in read_tsv(STATUS_ESP_TELEGRAM_DEVICES_FILE,
+                        ["name", "last_telegram_epoch", "topic", "telegram_count"]):
+        seen(row.get("name"), row.get("last_telegram_epoch"))
+    return out
+
+
+def _removed_boards() -> dict:
+    return {str(r.get("name") or ""): safe_int(r.get("epoch"))
+            for r in read_tsv(REMOVED_BOARDS_FILE, ["name", "epoch"]) if r.get("name")}
+
+
+def _hidden_boards() -> set:
+    """Removed boards that have not been heard since. One that comes back (the
+    same topic_name, the same board or a new one) is shown again by itself."""
+    removed = _removed_boards()
+    if not removed:
+        return set()
+    alive = _board_last_alive()
+    return {name for name, at in removed.items() if alive.get(name, 0) <= at}
+
+
+def _board_removable(name: str, alive: dict, configs: dict, now: int) -> bool:
+    """Only a board that stopped talking: a running one would be back with its
+    next pulse, without the settings it announces once per boot."""
+    last = alive.get(name, 0)
+    if last > 0:
+        return now - last > ESP_DIAG_SILENT_S
+    return now - safe_int((configs.get(name) or {}).get("_bridge_rx_epoch")) > BOARD_LEARNED_GRACE_S
+
+
+def board_remove(board: str) -> tuple[bool, str]:
+    """Take a board that no longer exists off every list: note the time of
+    removal and clear what the broker keeps for it - its own retained messages,
+    which brought it back after every restart, and its entities in HA."""
+    board = str(board or "")
+    if not _BOARD_NAME_RE.fullmatch(board):
+        return False, "invalid board"
+    now = int(time.time())
+    alive, configs = _board_last_alive(), _esp_board_configs_raw()
+    if board not in alive and board not in configs and board not in _esp_settings():
+        return False, "unknown board"
+    if not _board_removable(board, alive, configs, now):
+        return False, "this board is still sending; switch it off first"
+    options = read_options()
+    state = str(options.get("state_prefix") or "wmbusmeters")
+    disc = str(options.get("discovery_prefix") or "homeassistant")
+    topics = [f"wmbus/{board}/{t}" for t in ("diag/config", "diag/settings", "diag/boot", "spectrum/state")]
+    # publish_rssi keeps one retained value per meter.
+    for meter in options.get("meters") or []:
+        mid = normalize_meter_id(meter.get("meter_id")) if isinstance(meter, dict) else ""
+        if mid:
+            topics.append(f"wmbus/{board}/rssi/{mid}")
+    topics += [f"{disc}/sensor/wmbus_{board}_meters_heard/config",
+               f"{disc}/binary_sensor/wmbus_{board}_online/config"]
+    topics += [f"{state}/bridge/{kind}/{board}/{leaf}"
+               for kind in ("coverage", "online") for leaf in ("state", "attrs")]
+    # Noted first: the bridge must not announce the entities again in between.
+    removed = _removed_boards()
+    before = dict(removed)
+    removed[board] = now
+    _write_removed_boards(removed)
+    for topic in topics:
+        ok, msg = _mqtt_send(topic, "", retain=True)
+        if not ok:
+            _write_removed_boards(before)
+            return False, msg
+    webui_add_event("ok", f"Board {board} removed")
+    return True, "removed"
+
+
+def _write_removed_boards(rows: dict) -> None:
+    tmp = REMOVED_BOARDS_FILE.with_suffix(".tsv.tmp")
+    tmp.write_text("".join(f"{n}\t{e}\n" for n, e in sorted(rows.items())), encoding="utf-8")
+    tmp.replace(REMOVED_BOARDS_FILE)
+
+
+def _esp_board_configs_raw() -> dict:
+    raw = read_json(STATUS_ESP_CONFIG_FILE)
+    return {k: v for k, v in raw.items() if isinstance(v, dict)} if isinstance(raw, dict) else {}
 
 
 def _esp_diag_boots() -> dict:
@@ -4938,7 +5113,6 @@ def _esp_settings() -> dict:
 def board_setting_send(board: str, key: str, value: str) -> tuple[bool, str]:
     """Publish <wmbus/board>/set/<key> through the persistent MQTT publisher
     (not retained: the board ignores a value already in effect anyway)."""
-    import socket
     board, key, value = str(board or ""), str(key or ""), str(value or "").strip().lower()
     if not _BOARD_NAME_RE.fullmatch(board):
         return False, "invalid board"
@@ -4955,17 +5129,134 @@ def board_setting_send(board: str, key: str, value: str) -> tuple[bool, str]:
         return False, "invalid setting"
     if value in (spec.get("unsupported") or []):
         return False, f"{value} is not supported on this board"
+    return _mqtt_send(f"wmbus/{board}/set/{key}", value)
+
+
+def _mqtt_send(topic: str, payload: str, retain: bool = False) -> tuple[bool, str]:
+    """One message through the persistent MQTT publisher. Retained and empty
+    clears what the broker keeps on that topic."""
+    import socket
     try:
         port = int((RUNTIME / "mqtt_publisher.port").read_text(encoding="utf-8").split()[0])
     except (OSError, ValueError, IndexError):
         return False, "the MQTT publisher is not running"
-    topic, payload = f"wmbus/{board}/set/{key}".encode(), value.encode()
+    t, p = topic.encode(), payload.encode()
     try:
         with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
-            s.sendall(b"PUB 0 %d %s\n" % (len(payload), topic) + payload + b"\n")
+            s.sendall(b"PUB %d %d %s\n" % (int(retain), len(p), t) + p + b"\n")
     except OSError as exc:
         return False, f"could not send: {exc}"
     return True, "sent"
+
+
+# ---------------------------------------------------------------------------
+# Spectrum analyzer (#spectrum, spectrum.py): boards with spectrum_scanner.
+# ---------------------------------------------------------------------------
+def _spectrum_boards(path=STATUS_ESP_SPECTRUM_FILE) -> dict:
+    try:
+        with open(path, encoding="utf-8") as fh:
+            raw = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def spectrum_payload(board: str = "") -> dict:
+    """Every board the add-on knows, whether its scanner is on, and the scan
+    of the chosen one (default: the first board with the scanner)."""
+    spec = _spectrum_boards()
+    config = _esp_diag_config()
+    # Every board that sends its health pulse is listed, with the chip from the
+    # pulse; diag/config only comes with diagnostics on, so it is not enough.
+    health = read_json(STATUS_ESP_HEALTH_JSON)
+    health = {k: v for k, v in health.items() if isinstance(v, dict)} if isinstance(health, dict) else {}
+    names = sorted((set(spec) | set(config) | set(health)) - _hidden_boards())
+    boards = []
+    for name in names:
+        st = (spec.get(name) or {}).get("state") or {}
+        boards.append({
+            "name": name,
+            "radio": ((config.get(name) or {}).get("radio")
+                      or str((health.get(name) or {}).get("chip") or "")).strip().upper(),
+            "available": bool(st.get("available")),
+            "known": bool(st),
+            "state": str(st.get("state") or ""),
+        })
+    # Default: the board scanning now, else the one with the newest frames.
+    usable = sorted((b["name"] for b in boards if b["available"]),
+                    key=lambda n: ((spec[n].get("state") or {}).get("state") != "scanning",
+                                   -max([int(f.get("_rx") or 0) for f in spec[n].get("frames") or []] or [0]), n))
+    if board not in usable:
+        board = usable[0] if usable else ""
+    out = {"ok": True, "boards": boards, "board": board,
+           "limits": {"range_khz": list(_sp.RANGE_KHZ), "max_points": _sp.MAX_POINTS,
+                      "duration_s": list(_sp.DURATION_S)},
+           "channels": [{"khz": k, "name": n} for k, n in _sp.CHANNELS],
+           "ok_khz": _sp.OK_KHZ, "edge_khz": _sp.EDGE_KHZ, "min_flashes": _sp.MIN_FLASHES}
+    if board:
+        now = time.time()
+        out["scan"] = _sp.board_view(spec.get(board), now, _spectrum_rx_events(board, now))
+    return out
+
+
+def spectrum_live(board: str, after: str = "") -> dict:
+    """The tab's fast poll: state and frames newer than `after` (frame _id),
+    from the small file the book rewrites five times a second."""
+    live = _spectrum_boards(STATUS_ESP_SPECTRUM_LIVE_FILE)
+    out = _sp.frame_rows(live.get(board), safe_int(after))
+    out["ok"] = True
+    out["board"] = board
+    return out
+
+
+def _spectrum_rx_events(scanner: str, now: float) -> list:
+    """(epoch, meter id, mode) of the frames the OTHER boards received in the
+    last 15 minutes, from the /rx history; empty when no board sends /rx."""
+    try:
+        with open(ESP_RF_RX_HISTORY_FILE, "rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            fh.seek(max(0, fh.tell() - 4 * 1024 * 1024))
+            tail = fh.read().decode("utf-8", "replace").splitlines()[1:]
+    except OSError:
+        return []
+    cut = now - _sp.KEEP_S - 60
+    out = []
+    for line in tail:
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(rec, dict) or rec.get("source") == scanner:
+            continue
+        if safe_int(rec.get("bridge_rx_time")) < cut:
+            continue
+        out.append((_sp.rx_epoch(rec), str(rec.get("meter_id") or ""), str(rec.get("mode") or "")))
+    return out
+
+
+def spectrum_command(board: str, action: str, f_start: str = "", f_stop: str = "",
+                     step: str = "", duration: str = "") -> tuple[int, dict]:
+    board, action = str(board or ""), str(action or "").strip().lower()
+    if not _BOARD_NAME_RE.fullmatch(board):
+        return 400, {"ok": False, "message": "invalid board"}
+    st = ((_spectrum_boards().get(board) or {}).get("state")) or {}
+    if not st.get("available"):
+        return 409, {"ok": False, "message": "this board has no spectrum scanner (spectrum_scanner: true)"}
+    if action == "stop":
+        cmd = {"action": "stop"}
+    elif action == "start":
+        try:
+            a, b, c, d = int(f_start), int(f_stop), int(step), int(duration)
+        except ValueError:
+            return 400, {"ok": False, "message": "start: numbers expected"}
+        why = _sp.check_command(a, b, c, d)
+        if why:
+            return 400, {"ok": False, "message": why}
+        cmd = {"action": "start", "f_start_khz": a, "f_stop_khz": b, "step_khz": c, "duration_s": d}
+    else:
+        return 400, {"ok": False, "message": "action: start or stop"}
+    ok, msg = _mqtt_send(f"wmbus/{board}/spectrum/cmd", json.dumps(cmd, separators=(",", ":")))
+    return (200 if ok else 503), {"ok": ok, "message": msg}
 
 
 def _board_lights_of(name: str, lights_data: dict, health: object, settings: object,
@@ -5024,7 +5315,9 @@ def _esp_diag_payload() -> dict:
         frames[dev] = frames.get(dev, 0) + cnt
         meters[dev] = meters.get(dev, 0) + 1
 
-    names = set(seq_rows) | set(boots) | set(frames) | set(configs)
+    names = (set(seq_rows) | set(boots) | set(frames) | set(configs)) - _hidden_boards()
+    alive = _board_last_alive()
+    configs_raw = _esp_board_configs_raw()
     rows = []
     for name in sorted(names):
         seq_row = seq_rows.get(name) or {}
@@ -5059,6 +5352,14 @@ def _esp_diag_payload() -> dict:
             reasons.append("reboots")
         if reboot["looks_like_api_reboot_timeout"]:
             reasons.append("api_reboot_timeout")
+        # Silence beats everything above: gaps and restarts describe a board
+        # that is talking. Only boards that ever sent a pulse are judged, so
+        # older firmware without /health is not flagged.
+        _pulse = health_raw.get(name)
+        _pulse_ep = safe_int(_pulse.get("_bridge_rx_epoch", 0)) if isinstance(_pulse, dict) else 0
+        if _pulse_ep > 0 and now - _pulse_ep > ESP_DIAG_SILENT_S:
+            status = "alarm"
+            reasons.insert(0, "silent")
 
         rows.append({
             "name": name,
@@ -5086,6 +5387,9 @@ def _esp_diag_payload() -> dict:
             "pulse": {k: (health_raw.get(name) or {}).get(k) for k in ("chip", "listen_mode", "bridge", "link_rssi")}
             if isinstance(health_raw.get(name), dict) else {},
             "clock": clocks.get(name) or {},
+            "removable": _board_removable(name, alive, configs_raw, now),
+            # 0: known only from what the broker keeps, not heard since the start.
+            "last_alive": alive.get(name, 0),
             "reasons": reasons,
             "lights": _board_lights_of(name, lights_data, health_raw.get(name), board_settings.get(name),
                                        reboot, now),
@@ -5314,11 +5618,13 @@ def _esp_payload() -> dict:
     # "pulse stopped" verdict) well within it, so this never hides a recently
     # silenced receiver (honest-witness).
     HIDE_AFTER_S = 12 * 60 * 60
+    hidden = _hidden_boards()  # removed by hand in the Boards tab
     # Sort: active first (by recency), then inactive. Stale ghost entries
     # from MQTT retained messages drift to the bottom.
     devices_list = sorted(
         (d for d in devices.values()
-         if d["last_seen_epoch"] > 0 and (now_epoch - d["last_seen_epoch"]) <= HIDE_AFTER_S),
+         if d["last_seen_epoch"] > 0 and (now_epoch - d["last_seen_epoch"]) <= HIDE_AFTER_S
+         and d["name"] not in hidden),
         key=lambda d: (not d["active"], -d["last_seen_epoch"]),
     )
     devices_active_count = sum(1 for d in devices_list if d["active"])
@@ -5585,6 +5891,7 @@ class Handler(BaseHTTPRequestHandler):
             '/api/drivers', '/api/drivers/upload', '/api/drivers/delete', '/api/drivers/matches',
             '/api/radio-env',
             '/api/esp-setting',
+            '/api/spectrum', '/api/spectrum/cmd', '/api/spectrum/live',
         )
         if any(path.endswith(suffix) for suffix in api_suffixes):
             return path
@@ -5738,6 +6045,16 @@ class Handler(BaseHTTPRequestHandler):
             # fallback, "error" on raised exception). Re-logging here would
             # double-stamp status_events.tsv in the same second.
             ok, msg = remove_meter_from_options(meter_id)
+            self._send_json(200 if ok else 400, {"ok": ok, "message": msg})
+            return
+        if path.endswith('/api/spectrum/cmd'):
+            g = lambda k: (params.get(k) or [''])[0]  # noqa: E731
+            code, payload = spectrum_command(g('board'), g('action'), g('f_start_khz'), g('f_stop_khz'),
+                                             g('step_khz'), g('duration_s'))
+            self._send_json(code, payload)
+            return
+        if path.endswith('/api/remove-board'):
+            ok, msg = board_remove((params.get('board') or [''])[0])
             self._send_json(200 if ok else 400, {"ok": ok, "message": msg})
             return
         if path.endswith('/api/esp-setting'):
@@ -6113,6 +6430,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(200, _ey.catalog())
             except (OSError, ValueError) as exc:
                 self._send_json(500, {"ok": False, "message": f"generator unavailable: {exc}"})
+            return
+        if path.endswith('/api/spectrum'):
+            self._send_json(200, spectrum_payload((params.get('board') or [''])[0]))
+            return
+        if path.endswith('/api/spectrum/live'):
+            self._send_json(200, spectrum_live((params.get('board') or [''])[0],
+                                               (params.get('after') or [''])[0]))
             return
         if path.endswith('/api/radio-env'):
             band = (params.get('band') or ['all'])[0].strip().upper()

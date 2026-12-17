@@ -138,9 +138,6 @@ start_external_instance() {
 
 stop_external_instance() {
   [[ -z "${EXTERNAL_PID}" ]] && return 0
-  pkill -TERM -P "${EXTERNAL_PID}" 2>/dev/null || true
-  kill -TERM "${EXTERNAL_PID}" 2>/dev/null || true
-  wait "${EXTERNAL_PID}" 2>/dev/null || true
-  pkill -KILL -P "${EXTERNAL_PID}" 2>/dev/null || true
+  _stop_supervised "${EXTERNAL_PID}"
   EXTERNAL_PID=""
 }

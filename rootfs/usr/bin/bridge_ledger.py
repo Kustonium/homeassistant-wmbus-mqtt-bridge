@@ -3775,7 +3775,8 @@ RUNTIME_RESTORED = ".restored"
 RUNTIME_KEEP_ON_DISK = ("status_ignored_candidates.tsv", "status_run_error.txt")
 # live logs for the WebUI: written only to a RAM runtime directory, rewritten
 # every second, worthless after a restart, so never saved in the snapshot
-RUNTIME_LOGS = ("status_esp_log.tsv", "wmbusmeters.log")
+RUNTIME_LOGS = ("status_esp_log.tsv", "wmbusmeters.log", "status_esp_spectrum.json",
+                "status_esp_spectrum_live.json")
 
 
 def tmp_is_tmpfs(mounts: str = "/proc/mounts") -> bool:

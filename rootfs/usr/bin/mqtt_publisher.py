@@ -260,6 +260,14 @@ def make_books(spec):
             book = esp_books.EspLogBook(cfg["file"])
             out.append((cfg["filter"].encode(), True, book.deliver, book))
             continue
+        elif mode == "spectrum":
+            if not cfg.get("file"):
+                continue
+            import esp_books
+            book = esp_books.SpectrumBook(cfg["file"])
+            for flt in book.FILTERS:
+                out.append((flt.encode(), False, book.deliver, book))
+            continue
         elif mode == "broker_info":
             import esp_books
             book = esp_books.BrokerInfoBook(cfg["info_file"])
@@ -460,6 +468,7 @@ class Broker:
         # $SYS ones (see subscribe_sys).
         self.pending = {}
         self.sys_held_until = 0.0
+        self.resubscribe = False  # set by SIGUSR1, done by tick()
         self.sys_retry_s = SYS_RETRY_S
         self.on_sys_refused = None  # called when the broker refuses all of $SYS
 
@@ -643,9 +652,18 @@ class Broker:
 
     def tick(self):
         """Keepalive: ping when idle, give up when the ping is not answered.
-        Also asks for $SYS again once a refusal's hold has passed."""
+        Also asks for $SYS again once a refusal's hold has passed, and for
+        everything again on request (SIGUSR1)."""
         if self.sock is None:
             return
+        if self.resubscribe:
+            # The broker replays its retained messages on a repeated SUBSCRIBE.
+            self.resubscribe = False
+            self.sys_held_until = 0.0
+            log("subscribing again for the retained messages")
+            self.subscribe_all()
+            if self.sock is None:
+                return
         if self.sys_held_until and time.monotonic() >= self.sys_held_until and 1 not in self.pending:
             self.sys_held_until = 0.0
             self.subscribe_sys()
@@ -871,6 +889,12 @@ def main(argv=None):
                     "wmbus_bridge_pub_" + secrets.token_hex(4))
     broker.subscriptions = [(flt, no_ret, deliver) for flt, no_ret, deliver, _ in books]
     sys_books = list({id(b[3]): b[3] for b in books if hasattr(b[3], "refused")}.values())
+
+    def on_resubscribe(_sig, _frame):
+        broker.resubscribe = True
+
+    if hasattr(signal, "SIGUSR1"):
+        signal.signal(signal.SIGUSR1, on_resubscribe)
     broker.on_sys_refused = lambda: [b.refused() for b in sys_books]
     try:
         broker.sys_retry_s = float(os.environ.get("BROKER_SYS_DENIED_RETRY_S") or SYS_RETRY_S)
