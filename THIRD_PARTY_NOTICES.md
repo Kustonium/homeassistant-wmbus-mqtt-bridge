@@ -43,6 +43,36 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## ESPHome Device Builder (board list)
+
+Files:
+
+- `rootfs/usr/share/wmbus-webui/esp-boards/boards.json`
+
+Source:
+
+- https://github.com/esphome/device-builder
+- `esphome_device_builder/definitions/boards.index.json`, at the release named
+  in the `tag` field of `boards.json`
+
+Copyright:
+
+- The ESPHome Authors
+
+License:
+
+- Apache License 2.0, full text in
+  `rootfs/usr/share/wmbus-webui/esp-boards/LICENSE`
+
+Changes (Apache License 2.0, section 4b):
+
+- `boards.json` is not the original file. It is generated from it by
+  `.github/scripts/update_esp_boards.py`: only boards with an ESP32, S2, S3, C3,
+  C5 or C6 are kept, and of each board only the id, the name, the chip variant
+  and the `board` value. Descriptions, pins, images and links are left out.
+
+This project is not affiliated with or endorsed by ESPHome.
+
 ## Zigbee2MQTT
 
 Zigbee2MQTT is not bundled in this repository.

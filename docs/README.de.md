@@ -150,7 +150,7 @@ Verfügbar in **5 Sprachen** (EN/PL/DE/CS/SK) — Umschalter oben rechts.
 | **EMPFANG / SUCHE** | Erkannte Kandidaten + konfigurierte „on air"; hier Zähler hinzufügen/entfernen und angezeigte Werte filtern. |
 | **LOGS / ESP-LOGS** | Runtime-Ereignisse und ESP-Empfänger-Diagnose. **Export (anonymisiert)** im Kopf jedes Abschnitts lädt dieses Log herunter: Zählernummern durch 99000001, 99000002, … ersetzt (auch im Frame-Hex), Schlüssel, Seriennummern, IP-/MAC-Adressen und Netzwerknamen unkenntlich; vor dem Teilen bitte durchlesen. |
 | **FUNK** | Wie belebt die Funkumgebung um deine Platinen ist, verglichen mit derselben Stunde an früheren Tagen derselben Art. |
-| **SPEKTRUMANALYSATOR** | Tastet das 868-MHz-Band mit einer Platine mit `spectrum_scanner: true` ab (SX1262, LR1121): Spektrum, Wasserfall, gefundene Sender und ihre Abweichung vom wM-Bus-Kanal; für einen Zähler weit neben seinem Kanal das YAML, um ihn zu empfangen. Inaktiv, solange keine Platine den Scanner hat. |
+| **SPEKTRUMANALYSATOR** | Tastet das 868-MHz-Band mit einer Platine mit `spectrum_scanner: true` ab (SX1262, LR1121, CC1101): Spektrum, Wasserfall, gefundene Sender und ihre Abweichung vom wM-Bus-Kanal; für einen Zähler weit neben seinem Kanal das YAML, um ihn zu empfangen. Inaktiv, solange keine Platine den Scanner hat. |
 | **PLATINEN** | Eine Kachel je Platine mit den Einstellungen, die das Add-on ändern darf (Empfangsmodus, Diagnose), vier Statusleuchten und die Diagnose jeder Platine. |
 | **PLATINEN-YAML** | Erstellt die ESPHome-Konfiguration für eine neue Empfängerplatine aus den Vorlagen der Komponente, oder nur den Funkteil für eine eigene Platine (Eigenbau). |
 | **EINSTELLUNGEN / ÜBER** | Aktive Konfiguration, Info. |
@@ -327,6 +327,7 @@ Aus [`config.yaml`](../config.yaml).
 | `state_prefix` | str | `wmbusmeters` | Präfix des Wert-Topics |
 | `state_retain` | bool | `false` | Retained State |
 | `verify_ha_entities` | bool | `false` | Im HA-Add-on-Modus den bereits deklarierten Lesezugriff auf die HA Core API zur Prüfung einer Canary-Entität verwenden. Docker hat kein Supervisor-Token; dort ist die Prüfung nicht verfügbar. |
+| `esp_yaml_save_enabled` | bool | `false` | Fügt im Tab Platinen-YAML **In ESPHome speichern** hinzu: Das Add-on legt eine neue Datei im Ordner `esphome` von Home Assistant an und ändert oder löscht nie eine vorhandene. Unter Docker nicht verfügbar. Nur dafür deklariert das Add-on Schreibzugriff auf den Konfigurationsordner von Home Assistant (`map: homeassistant_config`); bei ausgeschalteter Option schreibt es dort nichts. |
 
 Jede per Discovery angelegte Entität trägt ein **Availability-Template**: fehlt
 ein Feld im letzten Telegramm des Zählers (manche Zähler senden abwechselnd
@@ -529,14 +530,15 @@ die Tabelle zeigt den `diagnostic_mode` jeder Platine. Die Zählungen liegen 15 
 
 ### Tab Spektrumanalysator (SPEKTRUMANALYSATOR)
 
-Eine Platine mit SX1262- oder LR1121-Funkchip kann statt zu empfangen das
+Eine Platine mit SX1262-, LR1121- oder CC1101-Funkchip kann statt zu empfangen das
 868-MHz-Band abtasten und zeigen, welche Frequenzen belegt sind. So findest du
 Zähler, die neben ihrem Kanal senden und die ein normaler Empfänger nie hört.
 
 - Im YAML der Platine einschalten (`wmbus_radio: spectrum_scanner: true`) und
   installieren. Ohne eine solche Platine bleibt der Tab inaktiv und nennt, welche
-  deiner Platinen es könnten (CC1101 und SX1276 nicht). Die Firmware mit dem
-  Scanner ist in Vorbereitung.
+  deiner Platinen es könnten (SX1276 nicht; CC1101 braucht eine ESP-Komponente
+  neuer als 1.44). Auf einem CC1101 ist der Filter 58 kHz statt 29,3 kHz breit,
+  Sender wirken daher breiter.
 - Platine, Bereich (ganzes Band, T1/C1 oder S1/T2) und Dauer (1, 5 oder
   15 Minuten) wählen, dann **Scan starten**. Während des Scans empfängt diese
   Platine keine Telegramme; die anderen empfangen normal. Danach kehrt sie von
@@ -563,8 +565,18 @@ Zähler, die neben ihrem Kanal senden und die ein normaler Empfänger nie hört.
 Erstellt die ESPHome-Konfiguration für eine neue Empfängerplatine. Platine,
 Gerätename, Empfangsmodus, Umfang der Diagnose und Sprache des Logs wählen, dann
 **Erzeugen**. Das Ergebnis in ESPHome in Home Assistant kopieren (oder
-herunterladen), prüfen und installieren. Das Add-on speichert nichts für dich.
+herunterladen), prüfen und installieren.
 
+- **In ESPHome speichern** (Option `esp_yaml_save_enabled`, standardmäßig aus;
+  hervorgehobener Block in den Einstellungen): Das Add-on legt die Datei im Ordner
+  `esphome` von Home Assistant an, die Platine erscheint in ESPHome und es bleibt
+  nur **Install**. Eine vorhandene Datei wird nie geändert oder gelöscht: Ist der
+  Name vergeben, schlägt es einen freien vor. Danach nennt es die Einträge, die in
+  `secrets.yaml` fehlen; es liest nur ihre Namen. Nicht für den Funkteil allein (Eigenbau ohne Platine aus der Liste) und
+  nicht unter Docker.
+  Ohne Ordner `esphome` in Home Assistant (ESPHome auf einem anderen Rechner oder
+  gar nicht vorhanden) wird Speichern nicht angeboten; nutze **Kopieren** oder
+  **Herunterladen**.
 - Platinen und alle erlaubten Werte stammen aus der Komponente selbst, aus der
   im Tab genannten Version; das erzeugte YAML ist an diese Version gebunden.
 - WLAN und MQTT bleiben `!secret`-Einträge; der Tab nennt die Namen, die deine
@@ -579,12 +591,23 @@ herunterladen), prüfen und installieren. Das Add-on speichert nichts für dich.
 - **Lange Telegramme (`long_gfsk_packets`)**, nur für SX1262-Platinen: nur für
   Zähler einschalten, die mehr als ~150 Byte senden, z. B. ein dreiphasiger
   Stromzähler. Leer behält den Wert der Vorlage.
-- **Eigene Platine (Eigenbau)** am Ende der Platinenliste ist für eine Platine
-  ohne Vorlage. Erzeugt wird nur der Funkteil (MQTT, Zeit, SPI und
-  `wmbus_radio`), auf Basis der Vorlage des gewählten Funkchips. Zuerst in
-  ESPHome die Basis anlegen (New device: Board, WLAN, API, OTA), die Pins des
-  Funkmoduls eintragen, das Ergebnis am Ende dieses YAML einfügen und
-  **Validate** drücken: ESPHome prüft die Pins für deinen ESP32.
+- Deine Platine ist nicht unter den fertigen Sets? Der letzte Eintrag der Liste,
+  **Andere ESP32-Platine + Funkmodul**, ist für jeden ESP32 mit angeschlossenem
+  Funkmodul. Unter **Deine ESP32-Platine** einen Teil des Namens
+  eingeben und aus der Liste von ESPHome wählen (über 500 Platinen mit ESP32, S2,
+  S3, C3, C5 oder C6), die Pins des Funkmoduls eintragen, und es entsteht eine
+  vollständige Konfiguration, die sich auch in ESPHome speichern lässt. Die Liste
+  kennt keine Funk-Pins, und die Platinen wurden mit diesem Empfänger nicht
+  getestet, also zuerst **Validate** drücken. Die Liste wird wöchentlich
+  abgeglichen; neue Platinen kommen mit einem Add-on-Update.
+- Platine nicht in der Liste oder schon eine Konfiguration vorhanden? Feld leer
+  lassen, dann entsteht nur der Funkteil (MQTT, Zeit, SPI und `wmbus_radio`) zum
+  Einfügen am Ende dieses YAML.
+- **Pin-Prüfung**: ⛔ ein Pin, der nicht gehen kann (gibt es nicht, vom
+  Flash-Speicher belegt, nur Eingang, wo das Funkmodul einen Ausgang braucht),
+  ⚠️ einer, der gehen kann, aber Vorsicht braucht (beim Start gelesen, USB,
+  Flashen, Zusatzspeicher). Sie blockiert nichts und weiß nicht, wie die Drähte
+  liegen. Ohne Platine den **ESP32-Typ** wählen.
 
 ### Tab Platinen (früher Diagnose)
 

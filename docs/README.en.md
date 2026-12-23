@@ -149,9 +149,9 @@ Available in **5 languages** (EN/PL/DE/CS/SK) — switcher in the top-right corn
 | **RECEIVING / SEARCH** | Detected candidates + configured-on-air; add/remove meters and filter displayed values here. |
 | **LOGS / ESP LOGS** | Runtime events and ESP receiver diagnostics. **Export (anonymised)** in each section head downloads that log with meter numbers replaced by 99000001, 99000002, … (also inside frame hex) and keys, serial numbers, IP/MAC addresses and network names masked; read it before you share it. |
 | **RADIO** | How busy the air around your boards is against the same hour on earlier days of the same kind. |
-| **SPECTRUM ANALYZER** | Sweeps the 868 MHz band with a board that has `spectrum_scanner: true` (SX1262, LR1121): spectrum, waterfall, transmitters found and their offset from the wM-Bus channel; for a meter far off its channel, the YAML to receive it. Inactive while no board has the scanner. |
+| **SPECTRUM ANALYZER** | Sweeps the 868 MHz band with a board that has `spectrum_scanner: true` (SX1262, LR1121, CC1101): spectrum, waterfall, transmitters found and their offset from the wM-Bus channel; for a meter far off its channel, the YAML to receive it. Inactive while no board has the scanner. |
 | **BOARDS** | A tile per board with the settings it lets the add-on change (listen mode, diagnostics), four status lights and the diagnostics of each board. |
-| **BOARD YAML** | Builds the ESPHome configuration for a new receiver board from the component's own presets, or only the radio part for your own (DIY) board. |
+| **BOARD YAML** | Builds the ESPHome configuration for a new receiver board from the component's own presets, or for your own (DIY) board: any ESP32 from ESPHome's list with a radio module. |
 | **SETTINGS / ABOUT** | Active configuration, info. |
 
 ### The RECEPTION column (what the badges mean)
@@ -321,6 +321,7 @@ From [`config.yaml`](../config.yaml).
 | `state_prefix` | str | `wmbusmeters` | Value topic prefix |
 | `state_retain` | bool | `false` | Retained state |
 | `verify_ha_entities` | bool | `false` | In HA add-on mode, use the add-on's declared read-only HA Core API access to verify a canary entity. Docker has no Supervisor token, so verification is unavailable there. |
+| `esp_yaml_save_enabled` | bool | `false` | Adds **Save to ESPHome** to the Board YAML tab: the add-on creates a new file in the `esphome` folder of Home Assistant and never changes or deletes an existing one. Not available in Docker. The add-on declares write access to the Home Assistant configuration folder (`map: homeassistant_config`) for this alone; with the option off it writes nothing there. |
 
 Every discovered entity carries an **availability template**: when a field is
 missing from the meter's latest telegram (some meters alternate between short
@@ -521,14 +522,15 @@ reception changes.
 
 ### Spectrum analyzer tab (SPECTRUM ANALYZER)
 
-A board with an SX1262 or LR1121 radio can sweep the 868 MHz band instead of
-receiving and show which frequencies are busy. It finds meters that send off
+A board with an SX1262, LR1121 or CC1101 radio can sweep the 868 MHz band
+instead of receiving and show which frequencies are busy. It finds meters that send off
 their channel, which a normal receiver never hears.
 
 - Turn it on in the board's YAML (`wmbus_radio: spectrum_scanner: true`) and
   install it. Without such a board the tab stays inactive and says which of your
-  boards could do it (CC1101 and SX1276 cannot). The firmware with the scanner
-  is in preparation.
+  boards could do it (SX1276 cannot; CC1101 needs an ESP component newer than
+  1.44). On a CC1101 the filter is 58 kHz instead of 29.3, so transmitters look
+  wider.
 - Pick the board, the range (whole band, T1/C1 or S1/T2) and the time (1, 5 or
   15 minutes), then **Start scan**. While it scans, that board receives no
   frames; the others receive as usual. When the time is up it goes back to
@@ -554,8 +556,16 @@ their channel, which a normal receiver never hears.
 Builds the ESPHome configuration for a new receiver board. Pick the board, a
 device name, the listen mode, how much diagnostics it sends and the language of
 its log, then **Generate**. Copy the result into ESPHome in Home Assistant (or
-download it), check it and install it. The add-on writes nothing for you.
+download it), check it and install it.
 
+- **Save to ESPHome** (option `esp_yaml_save_enabled`, off by default; a
+  highlighted block in Settings): the add-on creates the file in the `esphome`
+  folder of Home Assistant, so the board appears in ESPHome and only **Install**
+  is left. It never changes or deletes an existing file: if the name is taken, it
+  proposes a free one. It then lists the entries missing in `secrets.yaml`; it
+  reads their names only. Not for the radio part alone (an own board without a board from the list)
+  and not in Docker. Without an `esphome` folder in Home Assistant (ESPHome on
+  another computer, or none) saving is not offered; use **Copy** or **Download**.
 - The boards and every allowed value come from the component itself, from the
   release named on the tab; the generated YAML is pinned to that release, so
   nothing offered can be unknown to the firmware it compiles.
@@ -571,12 +581,22 @@ download it), check it and install it. The add-on writes nothing for you.
 - **Long frames (`long_gfsk_packets`)**, offered for SX1262 boards only: turn it
   on only for meters that send more than about 150 bytes, such as a three-phase
   electricity meter. Empty keeps the preset's value.
-- **Own board (DIY)** at the end of the board list is for a board that is not
-  among the presets. It generates only the radio half (MQTT, time, SPI and
-  `wmbus_radio`), built on the preset of the chosen radio chip. Create the base
-  in ESPHome first (New device: board, Wi-Fi, API, OTA), type in the pins your
-  radio module is wired to, paste the result at the end of that YAML and press
-  **Validate**: ESPHome checks the pins against your ESP32.
+- Your board is not among the ready sets? The last entry of the board list,
+  **Other ESP32 board + radio module**, is for any ESP32 with a radio module wired
+  to it. In **Your ESP32 board** type a part of the name and pick it
+  from ESPHome's own list (over 500 boards with ESP32, S2, S3, C3, C5 or C6), type
+  in the pins the radio is wired to and you get a whole configuration, which can
+  also be saved to ESPHome. The list says nothing about radio pins, and the
+  boards on it were not tested with this receiver, so press **Validate** first.
+  A weekly check follows ESPHome's list; new boards come with an add-on update.
+- Board not on the list, or a configuration already there? Leave the field empty
+  and you get only the radio half (MQTT, time, SPI and `wmbus_radio`) to paste at
+  the end of that YAML.
+- **Pin check**: ⛔ a pin that cannot work (does not exist, used by the flash
+  memory, input only where the radio needs an output), ⚠️ one that can work but
+  needs care (read at start, USB, programming, extra memory). It never blocks the
+  result and cannot know how the wires really go. Without a board, choose the
+  **ESP32 type** to get it.
 
 ### Boards tab (formerly Diagnostics)
 

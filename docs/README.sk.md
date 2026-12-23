@@ -149,7 +149,7 @@ Dostupné v **5 jazykoch** (EN/PL/DE/CS/SK) — prepínač vpravo hore.
 | **PRÍJEM / HĽADANIE** | Detegovaní kandidáti + nakonfigurované „v éteri"; tu pridáš/odoberieš merače a filtruješ zobrazené hodnoty. |
 | **LOGY / ESP LOGY** | Runtime udalosti a diagnostika ESP prijímačov. **Export (anonymizovaný)** v hlavičke každej sekcie stiahne tento log s číslami meračov nahradenými 99000001, 99000002, … (aj v hex rámcov) a so zakrytými kľúčmi, sériovými číslami, adresami IP/MAC a názvami sietí; pred zdieľaním si ho prečítaj. |
 | **ÉTER** | Aký rušný je éter okolo tvojich dosiek v porovnaní s rovnakou hodinou v skorších dňoch rovnakého druhu. |
-| **ANALYZÁTOR SPEKTRA** | Prechádza pásmo 868 MHz doskou so `spectrum_scanner: true` (SX1262, LR1121): spektrum, vodopád, nájdené vysielače a ich odchýlka od kanála wM-Bus; pre merač ďaleko od kanála YAML na jeho príjem. Neaktívny, kým žiadna doska nemá skener. |
+| **ANALYZÁTOR SPEKTRA** | Prechádza pásmo 868 MHz doskou so `spectrum_scanner: true` (SX1262, LR1121, CC1101): spektrum, vodopád, nájdené vysielače a ich odchýlka od kanála wM-Bus; pre merač ďaleko od kanála YAML na jeho príjem. Neaktívny, kým žiadna doska nemá skener. |
 | **DOSKY** | Dlaždica každej dosky s nastaveniami, ktoré doplnok smie meniť (režim príjmu, diagnostika), štyri stavové kontrolky a diagnostika každej dosky. |
 | **YAML DOSKY** | Zostaví konfiguráciu ESPHome pre novú prijímaciu dosku zo šablón komponentu, alebo len rádiovú časť pre vlastnú dosku (DIY). |
 | **NASTAVENIA / O PROJEKTE** | Aktívna konfigurácia, info. |
@@ -312,6 +312,7 @@ Z [`config.yaml`](../config.yaml).
 | `state_prefix` | str | `wmbusmeters` | Prefix topicu s hodnotami |
 | `state_retain` | bool | `false` | Retained stav |
 | `verify_ha_entities` | bool | `false` | V režime HA add-onu použije deklarovaný read-only prístup add-onu k HA Core API na overenie testovacej entity. Docker nemá token Supervisora, takže tam overenie nie je dostupné. |
+| `esp_yaml_save_enabled` | bool | `false` | Pridá do záložky YAML dosky **Uložiť do ESPHome**: doplnok vytvorí nový súbor v priečinku `esphome` v Home Assistante a existujúci nikdy nezmení ani nezmaže. V Dockeri nie je dostupné. Len kvôli tomu doplnok deklaruje právo zápisu do konfiguračného priečinka Home Assistanta (`map: homeassistant_config`); pri vypnutej voľbe tam nič nezapisuje. |
 
 Každá entita z Discovery má **availability template**: ak v poslednom telegrame
 merača chýba dané pole (niektoré merače striedajú krátke a plné rámce), entita
@@ -498,13 +499,14 @@ každej dosky. Počty sa držia 15 dní v
 
 ### Záložka Analyzátor spektra (ANALYZÁTOR SPEKTRA)
 
-Doska s rádiom SX1262 alebo LR1121 môže namiesto príjmu prechádzať pásmo
+Doska s rádiom SX1262, LR1121 alebo CC1101 môže namiesto príjmu prechádzať pásmo
 868 MHz a ukázať, ktoré frekvencie sú obsadené. Nájdeš tak merače vysielajúce
 mimo svojho kanála, ktoré bežný prijímač nikdy nepočuje.
 
 - Zapni ho v YAML dosky (`wmbus_radio: spectrum_scanner: true`) a nahraj. Bez
   takej dosky je záložka neaktívna a uvádza, ktoré z tvojich dosiek to vedia
-  (CC1101 a SX1276 nie). Firmware so skenerom je v príprave.
+  (SX1276 nie; CC1101 potrebuje komponent ESP novší ako 1.44). Na CC1101 má
+  filter 58 kHz namiesto 29,3, takže vysielače vyzerajú širšie.
 - Vyber dosku, rozsah (celé pásmo, T1/C1 alebo S1/T2) a čas (1, 5 alebo
   15 minút), potom **Spustiť sken**. Počas skenu táto doska neprijíma rámce;
   ostatné prijímajú normálne. Po uplynutí času sa sama vráti k bežnému príjmu.
@@ -528,8 +530,16 @@ mimo svojho kanála, ktoré bežný prijímač nikdy nepočuje.
 Zostaví konfiguráciu ESPHome pre novú prijímaciu dosku. Vyber dosku, názov
 zariadenia, režim príjmu, rozsah diagnostiky a jazyk logu, potom **Vytvoriť**.
 Výsledok skopíruj do ESPHome v Home Assistante (alebo stiahni), skontroluj a
-nahraj. Doplnok nič neukladá za teba.
+nahraj.
 
+- **Uložiť do ESPHome** (voľba `esp_yaml_save_enabled`, predvolene vypnutá;
+  zvýraznený blok v Nastaveniach): doplnok vytvorí súbor v priečinku `esphome` v
+  Home Assistante, doska sa objaví v ESPHome a zostáva len **Install**. Existujúci
+  súbor nikdy nezmení ani nezmaže: keď je názov obsadený, navrhne voľný. Potom
+  vypíše položky, ktoré chýbajú v `secrets.yaml`; číta len ich názvy. Neplatí pre samotnú rádiovú časť (vlastná doska bez dosky zo zoznamu) ani
+  pre Docker.
+  Bez priečinka `esphome` v Home Assistante (ESPHome na inom počítači alebo žiadne)
+  sa ukladanie neponúka; použi **Kopírovať** alebo **Stiahnuť**.
 - Dosky a všetky povolené hodnoty pochádzajú zo samotného komponentu, z verzie
   uvedenej v záložke; vytvorený YAML je na túto verziu pripnutý.
 - Wi-Fi a MQTT zostávajú položkami `!secret`; záložka uvádza názvy, ktoré
@@ -544,11 +554,21 @@ nahraj. Doplnok nič neukladá za teba.
 - **Dlhé rámce (`long_gfsk_packets`)**, len pre dosky s SX1262: zapni len pre
   merače, ktoré posielajú viac ako ~150 bajtov, napr. trojfázový elektromer.
   Prázdne ponechá hodnotu z predlohy.
-- **Vlastná doska (DIY)** na konci zoznamu dosiek je pre dosku mimo šablón.
-  Vytvorí len rádiovú časť (MQTT, čas, SPI a `wmbus_radio`), postavenú na
-  šablóne zvoleného rádiového čipu. Najprv vytvor základ v ESPHome (New device:
-  doska, Wi-Fi, API, OTA), zadaj piny rádiového modulu, vlož výsledok na koniec
-  toho YAML a stlač **Validate**: ESPHome skontroluje piny voči tvojmu ESP32.
+- Tvoja doska nie je medzi hotovými zostavami? Posledná položka zoznamu, **Iná
+  doska ESP32 + rádiový modul**, je pre ľubovoľný ESP32 s pripojeným rádiovým
+  modulom. Do poľa **Tvoja doska ESP32** napíš časť názvu a
+  vyber dosku zo zoznamu ESPHome (vyše 500 dosiek s ESP32, S2, S3, C3, C5 alebo
+  C6), zadaj piny rádia a dostaneš celú konfiguráciu, ktorú možno aj uložiť do
+  ESPHome. Zoznam nehovorí nič o pinoch rádia a dosky z neho neboli s týmto
+  prijímačom vyskúšané, takže najprv stlač **Validate**. Zoznam sa kontroluje
+  každý týždeň; nové dosky prídu s aktualizáciou doplnku.
+- Doska v zozname nie je, alebo už konfiguráciu máš? Nechaj pole prázdne a
+  dostaneš len rádiovú časť (MQTT, čas, SPI a `wmbus_radio`) na vloženie na koniec
+  toho YAML.
+- **Kontrola pinov**: ⛔ pin, ktorý nebude fungovať (neexistuje, obsadený pamäťou
+  flash, len vstup tam, kde rádio potrebuje výstup), ⚠️ pin, ktorý fungovať môže,
+  ale pozor (číta sa pri štarte, USB, nahrávanie, prídavná pamäť). Nič neblokuje a
+  nevie, kam drôty naozaj vedú. Bez dosky zo zoznamu vyber **typ ESP32**.
 
 ### Záložka Dosky (predtým Diagnostika)
 

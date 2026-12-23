@@ -151,9 +151,9 @@ Dostępny w **5 językach** (EN/PL/DE/CS/SK) — przełącznik w prawym górnym 
 | **ODBIERANE / SZUKAJ** | Wykryci kandydaci + skonfigurowane w eterze; tu dodajesz/usuwasz liczniki i filtrujesz pokazane wartości. |
 | **LOGI / LOGI ESP** | Zdarzenia runtime i diagnostyka odbiorników ESP. **Eksport (zanonimizowany)** w nagłówku każdej sekcji pobiera ten log z numerami liczników zamienionymi na 99000001, 99000002, … (także w hex ramek) oraz z zamazanymi kluczami, numerami seryjnymi, adresami IP/MAC i nazwami sieci; przeczytaj go przed udostępnieniem. |
 | **ETER** | Jak gęsty jest eter wokół płytek wobec tej samej godziny we wcześniejsze dni tego samego typu. |
-| **ANALIZATOR WIDMA** | Przemiata pasmo 868 MHz płytką z `spectrum_scanner: true` (SX1262, LR1121): widmo, wodospad, wykryte nadajniki i ich odchyłka od kanału wM-Bus; dla licznika daleko od kanału gotowy YAML, żeby go odbierać. Nieaktywny, dopóki żadna płytka nie ma skanera. |
+| **ANALIZATOR WIDMA** | Przemiata pasmo 868 MHz płytką z `spectrum_scanner: true` (SX1262, LR1121, CC1101): widmo, wodospad, wykryte nadajniki i ich odchyłka od kanału wM-Bus; dla licznika daleko od kanału gotowy YAML, żeby go odbierać. Nieaktywny, dopóki żadna płytka nie ma skanera. |
 | **PŁYTKI** | Kafelek każdej płytki z ustawieniami, które pozwala zmieniać z dodatku (tryb nasłuchu, diagnostyka), cztery kontrolki stanu i diagnostyka każdej płytki. |
-| **YAML PŁYTKI** | Składa konfigurację ESPHome dla nowej płytki odbiornika z gotowych zestawów komponentu albo samą część radiową dla własnej płytki (składaka). |
+| **YAML PŁYTKI** | Składa konfigurację ESPHome dla nowej płytki odbiornika z gotowych zestawów komponentu albo dla własnej płytki (składaka): dowolny ESP32 z listy ESPHome z modułem radiowym. |
 | **USTAWIENIA / O PROJEKCIE** | Aktywna konfiguracja, info. |
 
 ### Kolumna ODBIÓR (co oznaczają znaczki)
@@ -321,6 +321,7 @@ Z [`config.yaml`](../config.yaml).
 | `state_prefix` | str | `wmbusmeters` | Prefix tematu wartości |
 | `state_retain` | bool | `false` | Retained dla stanu |
 | `verify_ha_entities` | bool | `false` | W trybie add-onu HA używa zadeklarowanego dla dodatku dostępu read-only do HA Core API, aby sprawdzić encję kontrolną. Docker nie ma tokenu Supervisora, więc ta weryfikacja jest tam niedostępna. |
+| `esp_yaml_save_enabled` | bool | `false` | Dodaje w zakładce YAML płytki przycisk **Zapisz do ESPHome**: dodatek tworzy nowy plik w folderze `esphome` w Home Assistant i nigdy nie zmienia ani nie usuwa istniejącego. Niedostępne w Dockerze. Tylko do tego dodatek deklaruje prawo zapisu do folderu konfiguracji Home Assistanta (`map: homeassistant_config`); przy wyłączonej opcji niczego tam nie zapisuje. |
 
 Każda encja z Discovery ma **availability template**: gdy w ostatnim telegramie
 licznika brakuje danego pola (niektóre liczniki wysyłają naprzemiennie ramki
@@ -520,13 +521,14 @@ wyświetlanie: niczego nie zmienia w odbiorze.
 
 ### Zakładka Analizator widma (ANALIZATOR WIDMA)
 
-Płytka z radiem SX1262 albo LR1121 może zamiast odbierać przemiatać pasmo
+Płytka z radiem SX1262, LR1121 albo CC1101 może zamiast odbierać przemiatać pasmo
 868 MHz i pokazać, które częstotliwości są zajęte. Tak znajdziesz liczniki
 nadające poza swoim kanałem, których zwykły odbiornik nigdy nie słyszy.
 
 - Włącz go w YAML płytki (`wmbus_radio: spectrum_scanner: true`) i wgraj. Bez
   takiej płytki zakładka jest nieaktywna i podaje, które z Twoich płytek to
-  potrafią (CC1101 i SX1276 nie). Firmware ze skanerem jest w przygotowaniu.
+  potrafią (SX1276 nie; CC1101 wymaga komponentu ESP nowszego niż 1.44). Na
+  CC1101 filtr ma 58 kHz zamiast 29,3, więc nadajniki wyglądają na szersze.
 - Wybierz płytkę, zakres (całe pasmo, T1/C1 albo S1/T2) i czas (1, 5 albo
   15 minut), potem **Start skanu**. W trakcie skanu ta płytka nie odbiera ramek;
   pozostałe odbierają normalnie. Po upływie czasu sama wraca do zwykłego odbioru.
@@ -551,8 +553,16 @@ nadające poza swoim kanałem, których zwykły odbiornik nigdy nie słyszy.
 Składa konfigurację ESPHome dla nowej płytki odbiornika. Wybierz płytkę, nazwę
 urządzenia, tryb nasłuchu, ile diagnostyki ma wysyłać i język jej logu, potem
 **Generuj**. Skopiuj wynik do ESPHome w Home Assistant (albo pobierz plik),
-sprawdź i wgraj. Dodatek niczego za Ciebie nie zapisuje.
+sprawdź i wgraj.
 
+- **Zapisz do ESPHome** (opcja `esp_yaml_save_enabled`, domyślnie wyłączona;
+  wyróżniony blok w Ustawieniach): dodatek tworzy plik w folderze `esphome` w Home
+  Assistant, więc płytka pojawia się w ESPHome i zostaje tylko **Install**. Nigdy
+  nie zmienia ani nie usuwa istniejącego pliku: gdy nazwa jest zajęta, proponuje
+  wolną. Potem wypisuje, czego brakuje w `secrets.yaml`; czyta z niego same nazwy.
+  Nie dotyczy samej części radiowej (składak bez płytki z listy) ani Dockera.
+  Bez folderu `esphome` w Home Assistant (ESPHome na innym komputerze albo brak
+  ESPHome) dodatek nie proponuje zapisu; zostają **Kopiuj** i **Pobierz**.
 - Płytki i każda dozwolona wartość pochodzą z samego komponentu, z wydania
   podanego w zakładce; wygenerowany YAML jest przypięty do tego wydania, więc
   nic, co zakładka proponuje, nie może być nieznane firmware, które go skompiluje.
@@ -569,12 +579,23 @@ sprawdź i wgraj. Dodatek niczego za Ciebie nie zapisuje.
 - **Długie ramki (`long_gfsk_packets`)**, tylko dla płytek z SX1262: włącz je
   tylko dla liczników wysyłających ponad ~150 bajtów, np. trójfazowego licznika
   prądu. Puste zostawia wartość z zestawu.
-- **Własna płytka (składak)** na końcu listy płytek jest dla płytki spoza
-  gotowych zestawów. Generuje tylko część radiową (MQTT, czas, SPI i
-  `wmbus_radio`), opartą na zestawie wybranego układu radiowego. Najpierw utwórz
-  bazę w ESPHome (New device: płytka, Wi-Fi, API, OTA), wpisz piny, do których
-  podłączony jest moduł radiowy, wklej wynik na koniec tego YAML i naciśnij
-  **Validate**: ESPHome sprawdzi piny względem Twojego ESP32.
+- Nie ma Twojej płytki wśród gotowych zestawów? Ostatnia pozycja listy, **Inna
+  płytka ESP32 + moduł radiowy**, jest dla dowolnego ESP32 z podłączonym modułem
+  radiowym. W polu **Twoja płytka ESP32** wpisz kawałek nazwy
+  i wybierz płytkę z listy samego ESPHome (ponad 500 płytek z ESP32, S2, S3, C3,
+  C5 albo C6), wpisz piny, do których podłączone jest radio, a dostaniesz całą
+  konfigurację; można ją też zapisać do ESPHome. Lista nie mówi nic o pinach
+  radia, a płytki z niej nie były sprawdzone z tym odbiornikiem, więc najpierw
+  naciśnij **Validate**. Lista ESPHome jest sprawdzana co tydzień; nowe płytki
+  przychodzą z aktualizacją dodatku.
+- Płytki nie ma na liście albo masz już konfigurację? Zostaw pole puste, a
+  dostaniesz samą część radiową (MQTT, czas, SPI i `wmbus_radio`) do wklejenia na
+  koniec tego YAML.
+- **Sprawdzanie pinów**: ⛔ pin, który nie zadziała (nie istnieje, zajęty przez
+  pamięć flash, tylko wejście tam, gdzie radio potrzebuje wyjścia), ⚠️ pin, który
+  może działać, ale trzeba uważać (odczytywany przy starcie, USB, wgrywanie,
+  dodatkowa pamięć). Niczego to nie blokuje, a jak naprawdę idą przewody, dodatek
+  nie wie. Bez płytki z listy wybierz **układ ESP32**.
 
 ### Zakładka Płytki (dawniej Diagnostyka)
 

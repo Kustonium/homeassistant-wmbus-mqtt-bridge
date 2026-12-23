@@ -8,6 +8,9 @@ configuration:
   esp_diag_history_enabled:
     name: "Historia diagnostyki LR1121 (tylko deweloperska)"
     description: "Tylko do diagnostyki LR1121 w trybie deweloperskim: zapisuje do 10 000 zdarzeń fifo_sample i pipeline_drop (surowe bajty radia), które wysyła wyłącznie płytka LR1121 i tylko przy diagnostic_mode: dev. Inne płytki ich nie wysyłają, więc dla nich historia zostaje pusta. Zwiększa użycie dysku; do pobrania wymaga API danych dowodowych ESP RX."
+  esp_yaml_save_enabled:
+    name: "Zapis YAML płytki do ESPHome"
+    description: "Dodaje w zakładce YAML płytki przycisk Zapisz do ESPHome. Dodatek tworzy wtedy nowy plik w folderze esphome w Home Assistant i nigdy nie zmienia ani nie usuwa pliku, który już tam jest. Domyślnie wyłączone."
   custom_drivers_enabled:
     name: "Sterowniki zewnętrzne (zaawansowane)"
     description: "Pozwala wgrać własne pliki sterowników wmbusmeters (.xmq) na osobnym ekranie i używać ich dla liczników ustawionych na sterownik external_. Działają w osobnej instancji wmbusmeters, więc wadliwy plik nie zatrzyma pozostałych liczników. Domyślnie wyłączone; włączaj tylko, jeśli wiesz, co robi plik."

@@ -193,6 +193,8 @@
     eyForm: null,
     eyResult: null,
     eyBusy: false,
+    // "Save to ESPHome": what the last attempt returned, null = none yet.
+    eySaved: null,
     xdrvNotNda: false,
     // api/drivers/matches: with trial decodes for the Drivers tab, and the
     // id -> driver names map (refreshed once a minute) for the RX pills.
@@ -3818,6 +3820,7 @@
         <span class="hint">${escapeHtml(t("bs_apply_restart", "A change restarts the board (about 10 s)."))}</span></div>
       ${banner}
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;">${sorted.map((d) => boardTile(d, grouped)).join("")}</div>
+      ${boardYamlHint()}
     </section>`;
   }
 
@@ -3829,6 +3832,7 @@
         <section class="section">
           <div class="section-head"><h2>${escapeHtml(t("nav_diagnostics", "Diagnostics"))}</h2></div>
           <div class="empty">${escapeHtml(t("diag_no_devices", "No board has published receive metadata yet. This page needs firmware that publishes the rx topic."))}</div>
+          ${boardYamlHint()}
         </section>`;
     }
     const counts = {ok: 0, warn: 0, alarm: 0, unknown: 0};
@@ -4081,7 +4085,20 @@
     // RX history and its export: for investigating reception, off by default.
     const rxKeys = ["esp_rx_api_enabled", "esp_rx_history_hours", "esp_diag_history_enabled"];
     const rxOpts = opts.filter((s) => rxKeys.includes(s.key));
-    const mainOpts = opts.filter((s) => !s.key.startsWith("mbus_") && !rxKeys.includes(s.key));
+    // "Save to ESPHome" is the one option that lets the add-on write outside its
+    // own folder: a block in its own colour, linked from the Boards and the
+    // Board YAML tabs.
+    const eyKeys = ["esp_yaml_save_enabled"];
+    const eyOpts = opts.filter((s) => eyKeys.includes(s.key));
+    const mainOpts = opts.filter((s) => !s.key.startsWith("mbus_") && !rxKeys.includes(s.key) && !eyKeys.includes(s.key));
+    const eyBlock = eyOpts.length
+      ? `<div id="cfg-esp-yaml-save" class="notice warn" style="margin-top:18px;">
+           <h3 style="margin:0 0 4px;font-size:14px;">💾 ${escapeHtml(t("cfg_eysave_section", "Save board YAML to ESPHome"))}</h3>
+           <p style="font-size:11px;margin:0 0 10px;">${escapeHtml(t("cfg_eysave_section_note", "Adds a Save to ESPHome button to the Board YAML tab. The add-on then creates a new file in the esphome folder of Home Assistant. It never changes or deletes a file that is already there. Off by default, works as soon as you save the options."))}</p>
+           ${eyOpts.map(field).join("")}
+           ${eySaveProblem() ? `<p style="font-size:11px;margin:10px 0 0;">⚠️ ${escapeHtml(eySaveProblem())}</p>` : ""}
+         </div>`
+      : "";
     const rxReason = ((state.data || {}).rx_history || {}).reason || "";
     const rxBlock = rxOpts.length
       ? `<div style="margin-top:18px;border:1px solid var(--border-card);border-radius:8px;padding:12px 14px;background:var(--surface-card-esp);">
@@ -4104,6 +4121,7 @@
         <div class="section-head"><h2>⚙️ ${escapeHtml(t("cfg_title", "Configuration"))}</h2></div>
         <p style="font-size:12px;color:var(--text-soft);margin:0 0 10px;">${escapeHtml(t("cfg_intro", "Edit the add-on options here — the same options as the Home Assistant Configuration tab, with an explanation of each. Core options take effect after an add-on restart."))}</p>
         ${mainOpts.map(field).join("")}
+        ${eyBlock}
         ${rxBlock}
         ${mbusBlock}
         <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
@@ -6194,24 +6212,47 @@
     const c = custom[name] || {};
     const tpl = asArray(state.ey?.presets).find(p => p.id === c.template);
     const form = {...eyFormFor(tpl), preset: "custom", radio_type: name || ""};
-    delete form.devicename;
-    delete form.friendly_name;
+    form.devicename = `esphome-wmbus-${String(name || "").toLowerCase()}`;
+    form.friendly_name = `wMBus Bridge ${name || ""}`;
+    form.esp_type = "";
+    form.esp_board = "";
+    form.esp_board_text = "";
     for (const p of [...asArray(c.spi_pins), ...asArray(c.pins)]) form[p.name] = "";
     for (const k of Object.keys(c.module_options || {})) form[k] = "";
     return form;
   }
 
+  // ESPHome's board list as [id, name, variant]. The typed text is matched to one
+  // entry; the id in brackets keeps boards of the same name apart.
+  function eyBoardLabel(b) {
+    return `${b[1]} [${b[0]}]`;
+  }
+
+  function eyBoardOf(text) {
+    const wanted = String(text || "").trim().toLowerCase();
+    if (!wanted) return null;
+    const boards = asArray(state.ey?.esp_boards);
+    return boards.find(b => eyBoardLabel(b).toLowerCase() === wanted || b[0].toLowerCase() === wanted)
+      || (list => (list.length === 1 ? list[0] : null))(boards.filter(b => b[1].toLowerCase() === wanted));
+  }
+
   async function generateEspYaml() {
     if (state.eyBusy || !state.eyForm) return;
+    if (state.eyForm.preset === "custom" && state.eyForm.esp_board_text && !state.eyForm.esp_board) {
+      toast(t("ey_board_pick", "Pick your board from the list, or clear the field."), true);
+      return;
+    }
     state.eyBusy = true;
     render();
     try {
       const q = new URLSearchParams();
       for (const [k, v] of Object.entries(state.eyForm)) q.set(k, k === "health" ? (v ? "1" : "0") : String(v || ""));
+      state.eySaved = null;
       const response = await fetch(`api/esp-yaml/generate?${q.toString()}`, {cache: "no-store"});
       const result = await response.json().catch(() => ({}));
       if (!response.ok || result.ok === false) throw new Error(result.message || `HTTP ${response.status}`);
-      state.eyResult = result;
+      // Saving sends the choices this result came from, not the form.
+      state.eyResult = {...result, choices: Object.fromEntries(q)};
     } catch (error) {
       state.eyResult = null;
       toast(error.message, true);
@@ -6219,6 +6260,106 @@
       state.eyBusy = false;
       render();
     }
+  }
+
+  // "Save to ESPHome" (option esp_yaml_save_enabled, off by default).
+  function eySave() {
+    return (state.data || {}).esp_yaml_save || {};
+  }
+
+  // Why saving cannot work on this machine, "" when it can.
+  function eySaveProblem(why = eySave().state) {
+    if (why === "no_access") return t("ey_save_no_access", "The add-on has no access to the Home Assistant folder. Restart the add-on; in Docker saving is not available, use Copy.");
+    if (why === "no_esphome") return t("ey_save_no_esphome", "No ESPHome folder found in Home Assistant, so saving will not work here. If your ESPHome runs elsewhere, use Copy or Download. If you have just installed it in Home Assistant, start it once.");
+    return "";
+  }
+
+  function eySaveLink() {
+    return `<button class="btn sm" type="button" data-action="goto-yaml-save">⚙️ ${escapeHtml(t("ey_save_goto", "Open the option in Settings"))}</button>`;
+  }
+
+  // Under the Boards tab: the way to a new board, and to the option while it is
+  // off. Only where saving can work: without an ESPHome folder in Home Assistant
+  // (ESPHome elsewhere, or none) the option is not advertised.
+  function boardYamlHint() {
+    const off = !eySave().enabled && eySave().state === "ok";
+    return `<div class="notice${off ? " warn" : ""}" style="margin-top:12px;">
+        ${escapeHtml(t("bs_new_board", "Adding a new board? The Board YAML tab builds its ESPHome configuration."))}
+        ${off ? escapeHtml(t("ey_save_off", "It can also save the file straight to ESPHome, without copying. This is off by default.")) : ""}
+        <div class="actions" style="margin-top:8px;">
+          <a class="btn sm" href="#esp-yaml">${escapeHtml(t("ey_title", "Board YAML"))}</a>
+          ${off ? eySaveLink() : ""}
+        </div></div>`;
+  }
+
+  async function saveEspYaml() {
+    const r = state.eyResult;
+    if (state.eyBusy || !r || !r.choices) return;
+    state.eyBusy = true;
+    render();
+    let saved;
+    try {
+      const response = await fetch("api/esp-yaml/save", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(r.choices),
+      });
+      saved = await response.json().catch(() => ({}));
+      if (!response.ok || saved.ok !== true) saved = {message: `HTTP ${response.status}`, ...saved, ok: false};
+    } catch (error) {
+      saved = {ok: false, message: error.message};
+    }
+    state.eyBusy = false;
+    // The form may have changed meanwhile: that result is no longer shown.
+    if (state.eyResult === r) state.eySaved = saved;
+    render();
+  }
+
+  function eySavedHtml() {
+    const s = state.eySaved;
+    if (!s) return "";
+    if (s.ok) {
+      const missing = asArray(s.missing_secrets);
+      return `<div class="notice good" style="margin:8px 0;">✅ ${escapeHtml(t("ey_saved", "Saved in the Home Assistant configuration folder as {file}. If you use ESPHome in Home Assistant, open it and press Install on this board.", {file: `esphome/${s.filename}`}))}</div>
+        ${missing.length ? `<div class="notice warn" style="margin:8px 0;">⚠️ ${escapeHtml(t("ey_saved_missing", "Before installing, add these entries in ESPHome under Secrets:"))} ${missing.map(m => `<code>${escapeHtml(m)}</code>`).join(" ")}</div>` : ""}`;
+    }
+    const text = {
+      exists: () => t("ey_save_exists", "{file} is already in ESPHome. Nothing was changed.", {file: s.filename || ""}),
+      disabled: () => t("ey_save_disabled", "Saving is turned off in Settings."),
+      no_access: () => eySaveProblem("no_access"),
+      no_esphome: () => eySaveProblem("no_esphome"),
+      write: () => `${t("ey_save_failed", "Could not write the file. Use Copy.")} ${s.detail || ""}`,
+    }[s.code];
+    return `<div class="notice warn" style="margin:8px 0;">⚠️ ${escapeHtml(text ? text() : (s.message || t("ey_save_failed", "Could not write the file. Use Copy.")))}
+        ${s.code === "exists" && s.suggest ? `<div class="actions" style="margin-top:8px;"><button class="btn sm" data-action="ey-rename" data-name="${escapeHtml(s.suggest)}">${escapeHtml(t("ey_save_use_name", "Use the name {name}", {name: s.suggest}))}</button></div>` : ""}</div>`;
+  }
+
+  // Own board: what the generator says about the pins. Advice, never a refusal.
+  function eyPinCheckHtml(r) {
+    if (r.preset !== "custom") return "";
+    if (!r.pin_check) {
+      return `<div class="notice" style="margin:8px 0;">${escapeHtml(t("ey_pins_unchecked", "The pins were not checked: choose the ESP32 type above."))}</div>`;
+    }
+    const esp = r.pin_check.esp;
+    const list = asArray(r.pin_check.warnings);
+    if (!list.length) {
+      return `<div class="notice good" style="margin:8px 0;">✅ ${escapeHtml(t("ey_pins_ok", "{esp} can use these pins. Whether the wires go where you typed, only you can check.", {esp}))}</div>`;
+    }
+    const why = {
+      missing: () => t("ey_pin_missing", "{esp} has no such pin", {esp}),
+      flash: () => t("ey_pin_flash", "used by the flash memory, the board will not start"),
+      input: () => t("ey_pin_input", "can only be an input, and the radio needs an output here"),
+      boot: () => t("ey_pin_boot", "read when the board starts; if it does not start or cannot be flashed, move this wire"),
+      usb: () => t("ey_pin_usb", "USB data line; flashing and the log over the chip's own USB will stop working"),
+      uart: () => t("ey_pin_uart", "used for flashing and the log over USB"),
+      psram: () => t("ey_pin_psram", "taken on modules with extra memory (PSRAM); free on others"),
+    };
+    const row = w => `<li><code>${escapeHtml(w.key)}</code> GPIO${Number(w.gpio)}: ${escapeHtml(why[w.code] ? why[w.code]() : w.code)}</li>`;
+    const part = (items, title) => items.length ? `<div>${escapeHtml(title)}</div><ul style="margin:4px 0 8px;padding-left:20px;">${items.map(row).join("")}</ul>` : "";
+    return `<div class="notice warn" style="margin:8px 0;">
+        ${part(list.filter(w => w.bad), `⛔ ${t("ey_pins_bad", "This will not work on {esp}:", {esp})}`)}
+        ${part(list.filter(w => !w.bad), `⚠️ ${t("ey_pins_care", "This can work, but be careful:")}`)}
+      </div>`;
   }
 
   function espYamlPage() {
@@ -6242,9 +6383,18 @@
       `<option value="${escapeHtml(String(c))}"${String(c) === String(cur) ? " selected" : ""}>${escapeHtml(String(c))}</option>`).join("")}</select>`;
     const custom = x.custom || {};
     const hasCustom = Object.keys(custom).length > 0;
-    const presetSel = `<select id="ey-preset" data-ey-field="preset">${x.presets.map(p =>
-      `<option value="${escapeHtml(p.id)}"${p.id === f.preset ? " selected" : ""}>${escapeHtml(p.label)}</option>`).join("")}${hasCustom
-      ? `<option value="custom"${f.preset === "custom" ? " selected" : ""}>${escapeHtml(t("ey_custom", "Own board (DIY) - radio part only"))}</option>` : ""}</select>`;
+    const espBoards = asArray(x.esp_boards);
+    const n = espBoards.length;
+    // The last entry opens ESPHome's board list, so its name has to say so.
+    const customLabel = n
+      ? t("ey_custom_list", "Other ESP32 board + radio module - pick from the list ({n})", {n})
+      : t("ey_custom", "Own board (DIY) - any ESP32 with a radio module");
+    const presetOptions = x.presets.map(p =>
+      `<option value="${escapeHtml(p.id)}"${p.id === f.preset ? " selected" : ""}>${escapeHtml(p.label)}</option>`).join("");
+    const presetSel = `<select id="ey-preset" data-ey-field="preset">${!hasCustom ? presetOptions
+      : `<optgroup label="${escapeHtml(t("ey_group_ready", "Ready sets (radio and pins set)"))}">${presetOptions}</optgroup>
+         <optgroup label="${escapeHtml(t("ey_group_other", "My board is not here"))}"><option value="custom"${f.preset === "custom" ? " selected" : ""}>${escapeHtml(customLabel)}</option></optgroup>`}</select>${hasCustom && n && f.preset !== "custom"
+      ? `<p class="hint">${escapeHtml(t("ey_board_missing", "Your board is not here? Choose the last entry: it opens a list of {n} ESP32 boards from ESPHome.", {n}))}</p>` : ""}`;
     const field = (id, label, input) => `<div class="field"><label for="ey-${id}">${escapeHtml(label)}</label>${input}</div>`;
     const isCustom = f.preset === "custom" && hasCustom;
     const chip = isCustom ? (custom[f.radio_type] || {}) : {};
@@ -6252,34 +6402,62 @@
       `<input id="ey-${p.name}" data-ey-field="${p.name}" maxlength="8" placeholder="${escapeHtml(p.example || "")}" value="${escapeHtml(f[p.name] || "")}">`);
     const moduleSel = (name, meta) => `<select id="ey-${name}" data-ey-field="${name}"><option value="">${escapeHtml(t("ey_default", "default: {value}", {value: String(meta.default)}))}</option>${asArray(meta.choices).map(c =>
       `<option value="${escapeHtml(String(c))}"${String(c) === String(f[name]) ? " selected" : ""}>${escapeHtml(String(c))}</option>`).join("")}</select>`;
-    const customFields = isCustom ? `
-        <ol class="hint">
+    const espBoard = isCustom && f.esp_board ? espBoards.find(b => b[0] === f.esp_board) : null;
+    const espName = v => (asArray(x.esp_types).find(e => e.id === v) || {}).name || v;
+    // A whole configuration needs a name; the radio part alone does not.
+    const whole = !isCustom || Boolean(espBoard);
+    const boardField = isCustom && espBoards.length ? `
+        <div style="margin:10px 0;">
+          ${field("esp_board_text", `${t("ey_esp_board", "Your ESP32 board")} - ${t("ey_esp_board_hint", "type a part of the name and pick it from the list ({n} boards)", {n: espBoards.length})}`,
+            `<input id="ey-esp_board_text" data-ey-field="esp_board_text" list="ey-esp-boards" autocomplete="off" maxlength="220" placeholder="DevKitC, XIAO, LOLIN…" value="${escapeHtml(f.esp_board_text || "")}">
+             <datalist id="ey-esp-boards">${espBoards.map(b => `<option value="${escapeHtml(eyBoardLabel(b))}">${escapeHtml(espName(b[2]))}</option>`).join("")}</datalist>`)}
+          <p class="hint">${espBoard
+            ? escapeHtml(t("ey_esp_board_ok", "{esp}. You get a whole configuration. The board is known to ESPHome but was not tested with this receiver.", {esp: espName(espBoard[2])}))
+            : escapeHtml(f.esp_board_text
+              ? t("ey_board_pick", "Pick your board from the list, or clear the field.")
+              : t("ey_esp_board_none", "Not on the list, or already have a configuration? Leave it empty and you get only the radio part."))}</p>
+          <p class="hint">${escapeHtml(t("ey_esp_board_source", "Board list: ESPHome Device Builder, The ESPHome Authors, Apache 2.0."))}
+            ${escapeHtml(t("ey_esp_board_radio", "Radio built into the board (Heltec, LilyGO, XIAO)? Look for a ready set in the Board field first: the list does not know the radio pins."))}</p>
+        </div>` : "";
+    const customFields = isCustom ? `${boardField}
+        ${espBoard ? "" : `<ol class="hint">
           <li>${escapeHtml(t("ey_custom_step1", "In ESPHome create a new device for your ESP32 (New device). It gives you the base: board, Wi-Fi, API and OTA."))}</li>
           <li>${escapeHtml(t("ey_custom_step2", "Type in the pins your radio module is wired to, generate and paste the result at the end of that YAML."))}</li>
           <li>${escapeHtml(t("ey_custom_step3", "Press Validate in ESPHome. It checks the pins against your ESP32 before anything is installed."))}</li>
-        </ol>
+        </ol>`}
         <div class="form-grid">
+          ${espBoard ? "" : field("esp_type", `${t("ey_esp_type", "ESP32 type")} - ${t("ey_esp_type_hint", "to check the pins")}`,
+            `<select id="ey-esp_type" data-ey-field="esp_type"><option value="">${escapeHtml(t("ey_esp_type_none", "other / do not check"))}</option>${asArray(x.esp_types).map(e =>
+              `<option value="${escapeHtml(e.id)}"${e.id === f.esp_type ? " selected" : ""}>${escapeHtml(e.name)}</option>`).join("")}</select>`)}
           ${field("radio_type", t("ey_radio_type", "Radio chip"), sel("radio_type", Object.keys(custom), f.radio_type))}
           ${asArray(chip.spi_pins).map(pinInput).join("")}
           ${asArray(chip.pins).map(pinInput).join("")}
           ${Object.entries(chip.module_options || {}).map(([name, meta]) => field(name, name, moduleSel(name, meta))).join("")}
         </div>` : "";
     const r = state.eyResult;
+    const save = eySave();
+    const canSave = Boolean(save.enabled) && save.state === "ok" && r && !r.snippet;
     const result = r ? `<div class="card">
         <p class="hint">${escapeHtml(t("ey_secrets", "Your ESPHome secrets.yaml needs these entries:"))}
           ${(r.secrets || []).map(s => `<code>${escapeHtml(s)}</code>`).join(" ")}</p>
         <div class="actions" style="margin:8px 0;">
-          <button class="btn primary" data-action="ey-copy">${escapeHtml(t("ey_copy", "Copy"))}</button>
+          ${canSave ? `<button class="btn primary" data-action="ey-save"${state.eyBusy ? " disabled" : ""}>💾 ${escapeHtml(t("ey_save", "Save to ESPHome"))}</button>` : ""}
+          <button class="btn${canSave ? "" : " primary"}" data-action="ey-copy">${escapeHtml(t("ey_copy", "Copy"))}</button>
           <button class="btn" data-action="ey-download">${escapeHtml(t("ey_download", "Download"))} <code>${escapeHtml(r.filename || "")}</code></button>
         </div>
+        ${eySavedHtml()}
+        ${eyPinCheckHtml(r)}
         <textarea readonly spellcheck="false" rows="28" style="width:100%;font-family:var(--mono, monospace);font-size:12px;">${escapeHtml(r.yaml || "")}</textarea>
       </div>` : "";
     return `<div class="card"><h2>${escapeHtml(t("ey_title", "Board YAML"))}</h2>
-        <p class="hint">${escapeHtml(t("ey_intro", "Builds an ESPHome configuration for a new receiver board from the component's own board presets. Copy it into ESPHome in Home Assistant, check it and install it. Nothing is written for you."))}</p>
+        <p class="hint">${escapeHtml(t("ey_intro", "Builds an ESPHome configuration for a new receiver board from the component's own board presets. Copy it into ESPHome in Home Assistant, check it and install it."))}</p>
+        ${!save.enabled && save.state === "ok" ? `<div class="notice warn" style="margin:10px 0;">💾 ${escapeHtml(t("ey_save_off", "It can also save the file straight to ESPHome, without copying. This is off by default."))}
+          <div class="actions" style="margin-top:8px;">${eySaveLink()}</div></div>` : ""}
+        ${save.enabled && eySaveProblem() ? `<div class="notice warn" style="margin:10px 0;">⚠️ ${escapeHtml(eySaveProblem())}</div>` : ""}
         <p class="hint">${escapeHtml(t("ey_pinned", "The YAML uses component version {tag}, the one these presets come from.", {tag: x.tag || "?"}))}</p>
+        <div style="margin:10px 0;">${field("preset", t("ey_board", "Board"), presetSel)}</div>
         <div class="form-grid">
-          ${field("preset", t("ey_board", "Board"), presetSel)}
-          ${isCustom ? "" : `${field("devicename", `${t("ey_devicename", "Device name (ESPHome)")} - ${t("ey_devicename_hint", "lowercase letters, digits and -")}`,
+          ${!whole ? "" : `${field("devicename", `${t("ey_devicename", "Device name (ESPHome)")} - ${t("ey_devicename_hint", "lowercase letters, digits and -")}`,
             `<input id="ey-devicename" data-ey-field="devicename" maxlength="31" pattern="[a-z0-9][a-z0-9-]*" value="${escapeHtml(f.devicename || "")}">`)}
           ${field("friendly_name", t("ey_friendly_name", "Display name"),
             `<input id="ey-friendly_name" data-ey-field="friendly_name" maxlength="120" value="${escapeHtml(f.friendly_name || "")}">`)}`}
@@ -6446,12 +6624,13 @@
     const colors = flowColors();
     const boards = asArray(x.boards);
     const titleCard = `<div class="card"><h2>${escapeHtml(t("sa_title", "Spectrum analyzer"))}</h2>
-      <p class="hint">${escapeHtml(t("sa_intro", "A board with an SX1262 or LR1121 radio can sweep the 868 MHz band and show which frequencies are busy. It finds meters that send off their channel, which a normal receiver never hears."))}</p></div>`;
+      <p class="hint">${escapeHtml(t("sa_intro", "A board with an SX1262, LR1121 or CC1101 radio can sweep the 868 MHz band and show which frequencies are busy. It finds meters that send off their channel, which a normal receiver never hears."))}</p></div>`;
     const usable = boards.filter(b => b.available);
     if (!usable.length) {
       const chipNote = (radio) => {
         const r = String(radio || "").toUpperCase();
-        if (r === "CC1101" || r === "SX1276") return t("sa_chip_no", "not possible with this radio");
+        if (r === "SX1276") return t("sa_chip_no", "not possible with this radio");
+        if (r === "CC1101") return t("sa_chip_newer", "possible with an ESP component newer than 1.44: scanner not turned on");
         if (r === "SX1262" || r === "LR1121") return t("sa_chip_off", "possible: scanner not turned on");
         return t("sa_chip_unknown", "radio not known yet");
       };
@@ -6460,7 +6639,7 @@
           <td>${escapeHtml(b.radio || "—")}</td><td class="hint">${escapeHtml(chipNote(b.radio))}</td></tr>`).join("")}</tbody></table>` : "";
       return `<div class="sa-page">${titleCard}<div class="card">
         <p><span class="pill muted">${escapeHtml(t("sa_inactive", "Inactive"))}</span></p>
-        <p class="hint">${escapeHtml(t("sa_inactive_hint", "No board has the scanner turned on. Add it to the YAML of an SX1262 or LR1121 board and install it:"))}</p>
+        <p class="hint">${escapeHtml(t("sa_inactive_hint", "No board has the scanner turned on. Add it to the YAML of an SX1262, LR1121 or CC1101 board and install it:"))}</p>
         <pre class="code">wmbus_radio:
   spectrum_scanner: true</pre>
         <p class="hint">${escapeHtml(t("sa_inactive_note", "While it scans, that board receives no frames; the other boards receive as usual. After the scan it goes back to normal reception by itself."))}</p>
@@ -6838,6 +7017,25 @@
       await generateEspYaml();
       return;
     }
+    if (action === "ey-save") {
+      await saveEspYaml();
+      return;
+    }
+    if (action === "ey-rename") {
+      if (!state.eyForm || !target.dataset.name) return;
+      state.eyForm.devicename = target.dataset.name;
+      await generateEspYaml();
+      return;
+    }
+    if (action === "goto-yaml-save") {
+      location.hash = "#settings";
+      // The hashchange handler draws the page first.
+      window.setTimeout(() => {
+        const box = document.getElementById("cfg-esp-yaml-save");
+        if (box) box.scrollIntoView({behavior: "smooth", block: "center"});
+      }, 150);
+      return;
+    }
     if (action === "ey-copy") {
       if (state.eyResult && await copyToClipboard(state.eyResult.yaml || "")) toast(t("ey_copied", "YAML copied."));
       return;
@@ -6939,7 +7137,7 @@
           poll_interval: value("mbus_poll_interval"),
           donotprobe_all: document.getElementById("mbus_donotprobe_all")?.checked ? "true" : "false",
         });
-        toast(result.message || t("saved", "Saved"));
+        toast(t("saved", "Saved"));
         await loadMbus(true);
         // Applying a wired change no longer needs an add-on restart. bridge.sh
         // runs stop_mbus_instance/start_mbus_instance inside its restart-on-exit
@@ -7113,7 +7311,7 @@
           poll_interval: state.mbus?.poll_interval || "15m",
           donotprobe_all: state.mbus?.donotprobe_all ? "true" : "false",
         });
-        toast(result.message || t("saved", "Saved"));
+        toast(t("saved", "Saved"));
         await loadMbus(true);
         if (state.mbus?.enabled) triggerSoftReload();
       } catch (error) {
@@ -7205,7 +7403,7 @@
           donotprobe_all: state.mbus?.donotprobe_all ? "true" : "false",
           mbus_enabled: on ? "true" : "false",
         });
-        toast(result.message || t("saved", "Saved"));
+        toast(t("saved", "Saved"));
         await loadMbus(true);
         // Unconditionally: this is the switch itself. start_mbus_instance()
         // consults mbus_enabled on every loop pass, so the reload starts the
@@ -7583,7 +7781,10 @@
         const res = await postApi("save-config", configPayload());
         state.configEdits = {};
         await fetchData(currentLang());
-        toast(res.message || t("cfg_saved", "Options saved. Restart to apply."));
+        // res.message is English, for the event log; the screen has its own texts.
+        toast(res.restart === false
+          ? t("cfg_saved_live", "Options saved. No restart needed for this change.")
+          : t("cfg_saved", "Options saved. Restart the add-on to apply."));
       } catch (error) {
         toast(error.message, true);
       }
@@ -7947,11 +8148,14 @@
       const preset = asArray(state.ey?.presets).find(p => p.id === el.value);
       state.eyForm = eyFormFor(preset);
     } else if (key === "radio_type") {
-      state.eyForm = {...eyCustomFormFor(el.value), health: state.eyForm.health};
+      state.eyForm = {...eyCustomFormFor(el.value), health: state.eyForm.health, esp_type: state.eyForm.esp_type || "",
+        esp_board: state.eyForm.esp_board || "", esp_board_text: state.eyForm.esp_board_text || ""};
     } else {
       state.eyForm[key] = el.type === "checkbox" ? el.checked : el.value;
+      if (key === "esp_board_text") state.eyForm.esp_board = (eyBoardOf(el.value) || [""])[0];
     }
     state.eyResult = null;
+    state.eySaved = null;
     if (event.type === "change") render();
   }
   document.addEventListener("change", eyFieldChanged);

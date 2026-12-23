@@ -8,6 +8,9 @@ configuration:
   esp_diag_history_enabled:
     name: "LR1121 developer diagnostics history (dev only)"
     description: "LR1121 developer diagnostics only: stores up to 10,000 fifo_sample and pipeline_drop events (raw radio bytes) that only an LR1121 board sends, and only with diagnostic_mode: dev. Other boards never send them, so for them this stays empty. Uses more disk; needs the ESP RX evidence API to download."
+  esp_yaml_save_enabled:
+    name: "Save board YAML to ESPHome"
+    description: "Adds a Save to ESPHome button to the Board YAML tab. The add-on then creates a new file in the esphome folder of Home Assistant and never changes or deletes a file that is already there. Off by default."
   custom_drivers_enabled:
     name: "External drivers (advanced)"
     description: "Lets you upload your own wmbusmeters driver files (.xmq) on a separate screen and use them for meters set to an external_ driver. They run in a separate wmbusmeters instance, so a faulty file cannot stop the other meters. Off by default; turn on only if you know what the file does."
