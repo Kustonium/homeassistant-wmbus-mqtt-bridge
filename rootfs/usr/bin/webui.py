@@ -944,6 +944,28 @@ def custom_drivers_enabled() -> bool:
     return bool(isinstance(opts, dict) and opts.get("custom_drivers_enabled"))
 
 
+def esp_yaml_save_enabled() -> bool:
+    opts = read_options()
+    return bool(isinstance(opts, dict) and opts.get("esp_yaml_save_enabled") is True)
+
+
+def esp_yaml_save(choices: dict) -> tuple[int, dict]:
+    """"Save to ESPHome" (#esp-yaml): the only place the add-on writes into the
+    Home Assistant folder. With the option off nothing there is touched."""
+    if not esp_yaml_save_enabled():
+        return 403, {"ok": False, "code": "disabled"}
+    try:
+        result = _ey.save(choices)
+    except _ey.SaveError as exc:
+        return (409 if exc.code == "exists" else 400), {"ok": False, "code": exc.code, **exc.extra}
+    except _ey.GeneratorError as exc:
+        return 400, {"ok": False, "message": str(exc)}
+    except (OSError, ValueError) as exc:
+        return 500, {"ok": False, "message": f"generator unavailable: {exc}"}
+    webui_add_event("ok", f"Board YAML saved to ESPHome: esphome/{result['filename']}")
+    return 200, result
+
+
 def _meter_driver(m: dict) -> str:
     driver = str(m.get("type") or "auto")
     if driver == "other":
@@ -2868,6 +2890,38 @@ def config_options_spec() -> list[dict]:
     return specs
 
 
+# Options only the WebUI reads, from options.json at every request: they work as
+# soon as they are saved. Everything else is read by the bridge when it starts.
+LIVE_OPTIONS = {"esp_yaml_save_enabled", "esp_rx_api_enabled", "mbus_tab_visible"}
+
+
+def config_restart_needed(values: dict) -> bool:
+    """Does saving `values` change an option that waits for a restart? The form
+    sends every option, so only the ones that differ from the current value
+    count. Call it before the save."""
+    def norm(value, kind: str) -> str:
+        text = "" if value is None else str(value).strip()
+        if kind == "bool":
+            return str(text.lower() in ("true", "1", "on", "yes"))
+        if kind in ("int", "float"):
+            try:
+                return str(float(text.replace(",", ".")))
+            except ValueError:
+                return text
+        return text
+
+    for s in config_options_spec():
+        key = s["key"]
+        if key not in values or key in LIVE_OPTIONS:
+            continue
+        if s["secret"]:
+            if str(values[key] or ""):  # blank = the current secret stays
+                return True
+        elif norm(values[key], s["type"]) != norm(s["value"], s["type"]):
+            return True
+    return False
+
+
 def save_config_options(values: dict) -> tuple[bool, str]:
     """Validate edited scalar options against the schema and persist them to
     options.json via the Supervisor API (same Supervisor-first path as the meter
@@ -2875,6 +2929,8 @@ def save_config_options(values: dict) -> tuple[bool, str]:
     keep their current value. Core options only take effect after a restart —
     the WebUI triggers that separately, exactly like the HA config tab."""
     import urllib.request
+
+    restart = config_restart_needed(values)
 
     options = read_json(OPTIONS_JSON)
     if not isinstance(options, dict):
@@ -2923,7 +2979,7 @@ def save_config_options(values: dict) -> tuple[bool, str]:
             with urllib.request.urlopen(req, timeout=10) as resp:
                 if resp.status in (200, 201):
                     write_json_atomic(OPTIONS_JSON, options)
-                    msg = "Options saved. Restart the add-on to apply."
+                    msg = "Options saved. Restart the add-on to apply." if restart else "Options saved."
                     webui_add_event("ok", msg)
                     return True, msg
                 body = resp.read().decode("utf-8", errors="replace")
@@ -2934,7 +2990,7 @@ def save_config_options(values: dict) -> tuple[bool, str]:
 
     # Fallback: file-only write (plain Docker / no SUPERVISOR_TOKEN).
     write_json_atomic(OPTIONS_JSON, options)
-    msg = "Options saved (file only — no SUPERVISOR_TOKEN). Restart to apply."
+    msg = "Options saved (file only — no SUPERVISOR_TOKEN)." + (" Restart to apply." if restart else "")
     webui_add_event("warn", msg)
     return True, msg
 
@@ -3548,7 +3604,7 @@ def save_options_patch(patch: dict) -> tuple[bool, str]:
             with urllib.request.urlopen(req, timeout=10) as resp:
                 if resp.status in (200, 201):
                     write_json_atomic(OPTIONS_JSON, options)
-                    return True, "Saved. Restart the add-on to apply."
+                    return True, "Saved."
                 body = resp.read().decode("utf-8", errors="replace")
                 return False, f"Supervisor API HTTP {resp.status}: {body[:200]}"
         except Exception as exc:
@@ -3556,7 +3612,7 @@ def save_options_patch(patch: dict) -> tuple[bool, str]:
             return False, f"Supervisor API failed: {exc}"
 
     write_json_atomic(OPTIONS_JSON, options)
-    return True, "Saved (file only — no SUPERVISOR_TOKEN). Restart to apply."
+    return True, "Saved (file only — no SUPERVISOR_TOKEN)."
 
 
 def mbus_save_device(device: str, alias: str, baudrate: str, poll_interval: str,
@@ -5728,6 +5784,9 @@ def frontend_payload(lang: str = DEFAULT_LANG, include_i18n: bool = True) -> dic
         "mbus_tab_visible": bool((read_options() or {}).get("mbus_tab_visible")),
         # The Drivers tab, the same way: shown only with the option on.
         "custom_drivers_enabled": custom_drivers_enabled(),
+        # "Save to ESPHome" of the Board YAML tab: the option, and whether the
+        # ESPHome folder is there (ok / no_access / no_esphome).
+        "esp_yaml_save": {"enabled": esp_yaml_save_enabled(), "state": _ey.save_state()},
         # Accepted external drivers, offered in the driver picker.
         "external_drivers": accepted_external_drivers(),
         # Vendor formats the add-on decodes itself, offered there as well.
@@ -5914,6 +5973,10 @@ class Handler(BaseHTTPRequestHandler):
                 (params.get('nda') or ['true'])[0].strip().lower() not in ('false', '0', 'no', 'off'),
             )
             self._send_json(200 if ok else 400, payload)
+            return
+        if path.endswith('/api/esp-yaml/save'):
+            code, payload = esp_yaml_save({k: (v[0] if v else '') for k, v in params.items()})
+            self._send_json(code, payload)
             return
         if path.endswith('/api/drivers/delete'):
             ok, payload = drivers_delete((params.get('name') or [''])[0])
@@ -6136,8 +6199,9 @@ class Handler(BaseHTTPRequestHandler):
             # Flattened {key: [strval]} from _read_params; save_config_options
             # coerces each by the schema type. meters/unknown keys are ignored.
             values = {k: (v[0] if isinstance(v, list) and v else "") for k, v in params.items()}
+            restart = config_restart_needed(values)
             ok, msg = save_config_options(values)
-            self._send_json(200 if ok else 400, {"ok": ok, "message": msg})
+            self._send_json(200 if ok else 400, {"ok": ok, "message": msg, "restart": restart})
             return
         if path.endswith('/api/discovery-doctor'):
             # Ask the bridge for a live broker probe and wait for the result.
@@ -6415,7 +6479,8 @@ class Handler(BaseHTTPRequestHandler):
             payload = external_driver_matches(decode)
             self._send_json(200 if payload.get("ok") else 404, payload)
             return
-        # Board YAML generator (#esp-yaml): read-only, nothing is written.
+        # Board YAML generator (#esp-yaml): these two only read. Saving is the
+        # POST api/esp-yaml/save.
         if path.endswith('/api/esp-yaml/generate'):
             choices = {k: (v[0] if v else '') for k, v in params.items()}
             try:

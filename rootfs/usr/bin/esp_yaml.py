@@ -13,9 +13,14 @@ Generation edits the preset text line by line instead of parsing and dumping
 YAML: a round trip through a YAML library would drop the comments, reorder keys
 and break ESPHome tags such as !secret.
 
-Nothing is written to disk and no secret value is ever filled in: Wi-Fi and MQTT
-stay `!secret` references, listed in the response so the user knows which
-entries their ESPHome secrets.yaml needs.
+No secret value is ever filled in: Wi-Fi and MQTT stay `!secret` references,
+listed in the response so the user knows which entries their ESPHome
+secrets.yaml needs.
+
+generate() writes nothing. save() is the one function that does, behind the
+add-on option esp_yaml_save_enabled: it creates a NEW file in the ESPHome folder
+of Home Assistant and refuses when a file of that name is there.
+Of secrets.yaml it reads the entry names only, never returning a value.
 """
 from __future__ import annotations
 
@@ -186,7 +191,9 @@ def catalog(component_dir: Path | None = None) -> dict:
         questions[name] = q
     return {"ok": True, "tag": tag, "source": manifest.get("source"),
             "presets": presets, "options": questions,
-            "custom": custom_catalog(manifest)}
+            "custom": custom_catalog(manifest),
+            "esp_boards": [b[:3] for b in esp_boards()],
+            "esp_types": [{"id": k, "name": v["name"]} for k, v in ESP_TYPES.items()]}
 
 
 # ── text editing helpers ────────────────────────────────────────────────────
@@ -327,18 +334,7 @@ def _secrets(lines: list[str]) -> list[str]:
         for m in SECRET_RE.findall(line)))
 
 
-def generate(choices: dict, component_dir: Path | None = None) -> dict:
-    manifest, tag = _load(component_dir)
-    options = _options_by_name(manifest)
-    preset_id = str(choices.get("preset") or "").strip()
-    if preset_id == CUSTOM_PRESET:
-        return _generate_snippet(choices, manifest, tag)
-    preset = next((p for p in manifest.get("presets", []) if p["id"] == preset_id), None)
-    if preset is None:
-        raise GeneratorError(f"unknown board preset {preset_id!r}")
-
-    lines = preset["yaml"].splitlines()
-
+def _apply_names(lines: list[str], choices: dict) -> None:
     name = str(choices.get("devicename") or "").strip()
     if name:
         if not NAME_RE.match(name):
@@ -351,6 +347,20 @@ def generate(choices: dict, component_dir: Path | None = None) -> dict:
         if len(friendly) > 120 or any(c in friendly for c in "\r\n"):
             raise GeneratorError("friendly name: one line, at most 120 characters")
         _set_in_block(lines, "substitutions", "friendly_name", _yaml_string(friendly))
+
+
+def generate(choices: dict, component_dir: Path | None = None) -> dict:
+    manifest, tag = _load(component_dir)
+    options = _options_by_name(manifest)
+    preset_id = str(choices.get("preset") or "").strip()
+    if preset_id == CUSTOM_PRESET:
+        return _generate_snippet(choices, manifest, tag)
+    preset = next((p for p in manifest.get("presets", []) if p["id"] == preset_id), None)
+    if preset is None:
+        raise GeneratorError(f"unknown board preset {preset_id!r}")
+
+    lines = preset["yaml"].splitlines()
+    _apply_names(lines, choices)
 
     _apply_offered_options(lines, choices, options)
     _apply_value_options(lines, choices, options, preset.get("radio_type"))
@@ -380,11 +390,17 @@ def generate(choices: dict, component_dir: Path | None = None) -> dict:
 # plainest wiring of that chip - and every pin the user enters replaces the
 # template's. Which pins a chip needs is read from the presets too: a pin that
 # every preset of the chip sets is required, one that only some set is optional.
-# ESPHome's "Validate" then checks the pins themselves (flash pins, input-only).
+# With a board from ESPHome's list (esp_boards) the board half is written here as
+# well and the result is a whole configuration, no wizard needed.
+# With the ESP32 type known, check_pins() says which pins cannot work or need
+# care; ESPHome's "Validate" has the last word.
 
 CUSTOM_PRESET = "custom"
 SPI_PINS = ("clk_pin", "mosi_pin", "miso_pin")
 SNIPPET_BLOCKS = ("external_components", "mqtt", "time", "spi", "wmbus_radio")
+# The board half taken from the template as it is. Everything else there (GPIO
+# switches, flash size, logger port) belongs to the template's own board.
+BASE_BLOCKS = ("wifi", "api", "ota")
 GPIO_RE = re.compile(r"^(?:GPIO)?0*([0-9]{1,2})$", re.I)
 
 # Module options of a hand-wired radio: they depend on the module, not on the
@@ -394,6 +410,74 @@ MODULE_OPTIONS = {
     "SX1262": ("has_tcxo", "dio2_rf_switch", "tcxo_voltage"),
     "LR1121": ("tcxo_voltage",),
 }
+
+# ESPHome's list of ESP32 boards, cut down by .github/scripts/update_esp_boards.py
+# (weekly bump PR): id, name, variant, board. It names the board half of an own
+# board; which pins the radio is wired to is never in it.
+BOARDS_DIR = Path(os.environ.get("WMBUS_ESP_BOARDS_DIR",
+                                 "/usr/share/wmbus-webui/esp-boards"))
+BOARD_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.+-]{0,79}$")
+
+
+def esp_boards() -> list[list[str]]:
+    """The list, or nothing: without it an own board still gets the radio part."""
+    try:
+        rows = json.loads((BOARDS_DIR / "boards.json").read_text(encoding="utf-8"))["boards"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    return [r for r in rows if len(r) == 4 and r[2] in ESP_TYPES
+            and BOARD_TOKEN_RE.match(r[0]) and BOARD_TOKEN_RE.match(r[3])]
+
+
+# What an ESP32 can do with a pin, per chip (Espressif datasheets; ESPHome's own
+# Validate uses the same facts). The chips with Wi-Fi people wire a radio module
+# to. Two kinds of result, see PIN_BAD: a pin that cannot work, and one that
+# often does but may surprise (our own presets use a few of those).
+#   missing  no such pin          input   input only, asked to be an output
+#   flash    wired to the flash   boot    read at power-on (strapping)
+#   usb      USB data lines       uart    programming and log (UART0)
+#   psram    taken on modules with (octal) PSRAM
+ESP_TYPES = {
+    "esp32": {"name": "ESP32", "max": 39, "missing": {24, 28, 29, 30, 31},
+              "flash": set(range(6, 12)), "input": set(range(34, 40)),
+              "boot": {0, 2, 5, 12, 15}, "uart": {1, 3}, "psram": {16, 17}},
+    "esp32s3": {"name": "ESP32-S3", "max": 48, "missing": set(range(22, 26)),
+                "flash": set(range(26, 33)), "boot": {0, 3, 45, 46},
+                "usb": {19, 20}, "psram": set(range(33, 38))},
+    "esp32c3": {"name": "ESP32-C3", "max": 21, "flash": set(range(11, 18)),
+                "boot": {2, 8, 9}, "usb": {18, 19}},
+    "esp32c5": {"name": "ESP32-C5", "max": 28, "flash": set(range(16, 23)),
+                "boot": {2, 7, 27, 28}, "usb": {13, 14}},
+    "esp32c6": {"name": "ESP32-C6", "max": 30, "flash": set(range(24, 31)),
+                "boot": {4, 5, 8, 9, 15}, "usb": {12, 13}},
+    "esp32s2": {"name": "ESP32-S2", "max": 46, "missing": set(range(22, 26)),
+                "flash": set(range(26, 33)), "input": {46},
+                "boot": {0, 45, 46}, "usb": {19, 20}},
+}
+PIN_BAD = ("missing", "flash", "input")
+# Pins the radio drives; the ESP32 only reads them. All others are outputs.
+INPUT_PIN_KEYS = {"miso_pin", "busy_pin", "irq_pin", "gdo0_pin", "gdo2_pin"}
+
+
+def check_pins(esp_type: str, pins: dict[str, str]) -> list[dict]:
+    """Remarks on the pins of a hand-wired radio, the ones that cannot work
+    first. Advice only: the builder may know better, so nothing is refused."""
+    esp = ESP_TYPES[esp_type]
+    out = []
+    for key, value in pins.items():
+        gpio = int(value.removeprefix("GPIO"))
+        if gpio > esp["max"] or gpio in esp.get("missing", ()):
+            code = "missing"
+        elif gpio in esp["flash"]:
+            code = "flash"
+        elif gpio in esp.get("input", ()) and key not in INPUT_PIN_KEYS:
+            code = "input"
+        else:
+            code = next((c for c in ("boot", "usb", "uart", "psram") if gpio in esp.get(c, ())), "")
+        if code:
+            out.append({"key": key, "gpio": gpio, "code": code, "bad": code in PIN_BAD})
+    return sorted(out, key=lambda w: not w["bad"])
+
 
 PIN_KEY_RE = re.compile(r"^  ([a-z0-9_]+_pin):(.*)$")
 
@@ -506,17 +590,45 @@ def _replace_pin(lines: list[str], block: str, key: str, value: str | None) -> N
         lines.insert(end, f"  {key}: {value}")
 
 
+def _board_half(text: str, chip: str, board: list[str]) -> list[str]:
+    """The top of a configuration for a board from ESPHome's list."""
+    slug = chip.lower()
+    logger = [line for line in _block(text, "logger").splitlines()
+              if not line.lstrip().startswith("#") and not line.startswith("  hardware_uart:")]
+    lines = ["substitutions:", f"  devicename: esphome-wmbus-{slug}",
+             f'  friendly_name: "wMBus Bridge {chip}"', ""]
+    lines += _block(text, "esphome").splitlines() + [""]
+    lines += ["esp32:", f"  board: {board[3]}", f"  variant: {board[2]}",
+              "  framework:", "    type: esp-idf", ""]
+    lines += logger + [""]
+    for block in BASE_BLOCKS:
+        lines += _block(text, block).splitlines() + [""]
+    return lines
+
+
 def _generate_snippet(choices: dict, manifest: dict, tag: str) -> dict:
     chip = str(choices.get("radio_type") or "").strip().upper()
     chips = custom_catalog(manifest)
     if chip not in chips:
         raise GeneratorError(f"radio_type: {chip!r} is not one of {', '.join(chips)}")
+    esp_type = str(choices.get("esp_type") or "").strip().lower()
+    if esp_type and esp_type not in ESP_TYPES:
+        raise GeneratorError(f"esp_type: {esp_type!r} is not one of {', '.join(ESP_TYPES)}")
+    board = None
+    board_id = str(choices.get("esp_board") or "").strip()
+    if board_id:
+        board = next((b for b in esp_boards() if b[0] == board_id), None)
+        if board is None:
+            raise GeneratorError(f"esp_board: {board_id!r} is not on the board list")
+        esp_type = board[2]
     info = chips[chip]
     template = next(p for p in manifest["presets"] if p["id"] == info["template"])
     text = template["yaml"]
 
-    # Only the radio half; everything else comes from the ESPHome wizard.
-    lines: list[str] = []
+    # Without a board only the radio half; the rest comes from ESPHome's wizard.
+    lines: list[str] = _board_half(text, chip, board) if board else []
+    if board:
+        _apply_names(lines, choices)
     for block in SNIPPET_BLOCKS:
         body = _block(text, block)
         if not body:
@@ -564,7 +676,33 @@ def _generate_snippet(choices: dict, manifest: dict, tag: str) -> dict:
     if _wants_health(choices):
         _add_health(lines)
 
-    header = [
+    if board:
+        header = [
+            f"# wM-Bus receiver: {chip} wired to {board[1]} - generated by the",
+            f"# wMBus MQTT Bridge add-on for esphome-wmbus-bridge-rawonly {tag}, from the pins",
+            "# entered there. The board comes from ESPHome's list and was not tested with",
+            "# this component. Press Validate in ESPHome before installing. Wi-Fi and MQTT",
+            "# come from your ESPHome secrets.yaml.",
+            "",
+        ]
+    else:
+        header = _snippet_header(chip, tag)
+    out = "\n".join(header + lines).rstrip("\n") + "\n"
+    devicename = re.search(r"^  devicename:\s*(\S+)", out, re.M)
+    return {"ok": True, "tag": tag, "yaml": out, "secrets": _secrets(lines),
+            "filename": f"{devicename.group(1)}.yaml" if board and devicename
+            else f"wmbus-{chip.lower()}-snippet.yaml",
+            "preset": CUSTOM_PRESET,
+            # False = a whole configuration, which can also be saved to ESPHome.
+            "snippet": board is None,
+            # None = no ESP32 type chosen, so nothing was checked.
+            "pin_check": {"esp": ESP_TYPES[esp_type]["name"],
+                          "warnings": check_pins(esp_type, {k: v for v, k in used.items()})}
+            if esp_type else None}
+
+
+def _snippet_header(chip: str, tag: str) -> list[str]:
+    return [
         f"# wM-Bus receiver ({chip}, own board) - generated by the wMBus MQTT Bridge",
         f"# add-on for esphome-wmbus-bridge-rawonly {tag}, from the pins entered there.",
         "# Paste everything below under the YAML that ESPHome's \"New device\" wizard",
@@ -578,7 +716,104 @@ def _generate_snippet(choices: dict, manifest: dict, tag: str) -> dict:
         "#   wifi:  add   power_save_mode: none",
         "",
     ]
-    out = "\n".join(header + lines).rstrip("\n") + "\n"
-    return {"ok": True, "tag": tag, "yaml": out, "secrets": _secrets(lines),
-            "filename": f"wmbus-{chip.lower()}-snippet.yaml", "preset": CUSTOM_PRESET,
-            "snippet": True}
+
+
+# ── save to ESPHome ──────────────────────────────────────────────────────────
+
+HA_CONFIG_DIR = Path(os.environ.get("WMBUS_HA_CONFIG_DIR", "/homeassistant"))
+SECRET_KEY_RE = re.compile(r"""^(["']?)([A-Za-z0-9_]+)\1\s*:(?:\s|$)""")
+SECRETS_INCLUDE_RE = re.compile(r"^<<\s*:\s*!include\s+[\"']?\.\./secrets\.yaml[\"']?\s*$")
+
+
+class SaveError(ValueError):
+    """The file was not written. `code` is what the WebUI translates."""
+
+    def __init__(self, code: str, **extra):
+        super().__init__(code)
+        self.code = code
+        self.extra = extra
+
+
+def save_state(ha_config: Path | None = None) -> str:
+    """"ok", "no_access" (Docker: no Home Assistant folder) or "no_esphome"."""
+    base = ha_config or HA_CONFIG_DIR
+    if not base.is_dir():
+        return "no_access"
+    return "ok" if (base / "esphome").is_dir() else "no_esphome"
+
+
+def _secret_names(path: Path, parent: Path | None = None) -> set[str]:
+    """Names of the entries in a secrets.yaml, without their values. ESPHome's
+    own default file is one line including Home Assistant's secrets.yaml."""
+    try:
+        lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    except OSError:
+        return set()
+    names: set[str] = set()
+    for line in lines:
+        m = SECRET_KEY_RE.match(line)
+        if m:
+            names.add(m.group(2))
+        elif parent is not None and SECRETS_INCLUDE_RE.match(line):
+            names |= _secret_names(parent)
+    return names
+
+
+def _taken(esphome: Path, name: str) -> bool:
+    # A broken symlink does not "exist" but still blocks the name.
+    return any(os.path.lexists(esphome / f"{name}{ext}") for ext in (".yaml", ".yml"))
+
+
+def _free_name(esphome: Path, name: str) -> str:
+    base = re.sub(r"-[0-9]{1,2}$", "", name)
+    for n in range(2, 100):
+        candidate = f"{base[:31 - len(str(n)) - 1].rstrip('-')}-{n}"
+        if not _taken(esphome, candidate):
+            return candidate
+    return ""
+
+
+def save(choices: dict, component_dir: Path | None = None,
+         ha_config: Path | None = None) -> dict:
+    """Generate and create the file. The YAML is built here from the choices, so
+    the browser cannot have arbitrary text written into the folder."""
+    result = generate(choices, component_dir)
+    if result.get("snippet"):
+        raise SaveError("custom")  # only the radio half: not a config by itself
+    base = ha_config or HA_CONFIG_DIR
+    state = save_state(base)
+    if state != "ok":
+        raise SaveError(state)
+    esphome = base / "esphome"
+    name = result["filename"][:-len(".yaml")]
+    if not NAME_RE.match(name):
+        raise SaveError("name")
+    if _taken(esphome, name):
+        raise SaveError("exists", filename=result["filename"],
+                        suggest=_free_name(esphome, name))
+    target = esphome / result["filename"]
+    data = result["yaml"].encode("utf-8")
+    try:
+        # O_EXCL: the kernel refuses an existing file, also one that appeared
+        # after the check above.
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    except FileExistsError:
+        raise SaveError("exists", filename=result["filename"],
+                        suggest=_free_name(esphome, name)) from None
+    except OSError as exc:
+        raise SaveError("write", detail=exc.strerror or "") from exc
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+    except OSError as exc:
+        # The file is ours (O_EXCL), so a half-written one can be removed.
+        try:
+            os.unlink(target)
+        except OSError:
+            pass
+        raise SaveError("write", detail=exc.strerror or "") from exc
+    have = _secret_names(esphome / "secrets.yaml", base / "secrets.yaml")
+    return {"ok": True, "filename": result["filename"],
+            "missing_secrets": [s for s in result["secrets"] if s not in have]}

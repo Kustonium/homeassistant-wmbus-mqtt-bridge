@@ -8,6 +8,9 @@ configuration:
   esp_diag_history_enabled:
     name: "Historie vývojářské diagnostiky LR1121 (jen pro vývoj)"
     description: "Pouze pro diagnostiku LR1121 ve vývojářském režimu: ukládá až 10 000 událostí fifo_sample a pipeline_drop (surové bajty rádia), které posílá výhradně deska LR1121, a to jen s diagnostic_mode: dev. Ostatní desky je neposílají, takže pro ně historie zůstane prázdná. Zvyšuje využití disku; ke stažení je potřeba API důkazů ESP RX."
+  esp_yaml_save_enabled:
+    name: "Uložení YAML desky do ESPHome"
+    description: "Přidá do záložky YAML desky tlačítko Uložit do ESPHome. Doplněk pak vytvoří nový soubor ve složce esphome v Home Assistantu a nikdy nezmění ani nesmaže soubor, který tam už je. Ve výchozím stavu vypnuto."
   custom_drivers_enabled:
     name: "Externí ovladače (pokročilé)"
     description: "Umožňuje nahrát vlastní soubory ovladačů wmbusmeters (.xmq) na samostatné obrazovce a používat je pro měřiče nastavené na ovladač external_. Běží v samostatné instanci wmbusmeters, takže vadný soubor nezastaví ostatní měřiče. Ve výchozím stavu vypnuto; zapínejte jen tehdy, když víte, co soubor dělá."

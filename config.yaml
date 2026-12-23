@@ -1,6 +1,6 @@
 name: "wMBus MQTT Bridge"
 description: "wM-Bus over MQTT (RAW HEX) + optional wired M-Bus -> wmbusmeters -> Home Assistant Discovery"
-version: "1.6.35"
+version: "1.6.36"
 slug: "wmbus_mqtt_bridge"
 stage: experimental
 image: "ghcr.io/kustonium/{arch}-addon-wmbus_mqtt_bridge"
@@ -21,6 +21,16 @@ init: false
 # (/tmp/wmbus-runtime) and are saved to /data/runtime_state.tar every few
 # minutes and at stop, instead of being written to the disk every second.
 tmpfs: true
+
+# The Home Assistant configuration folder, mounted at /homeassistant. Used ONLY
+# by "Save to ESPHome" of the Board YAML tab, and only while the option
+# esp_yaml_save_enabled is on (off by default): it creates a new file in
+# esphome/ and never changes an existing one (rootfs/usr/bin/esp_yaml.py).
+# Home Assistant cannot grant the esphome/ subfolder alone, nor tie the mount
+# to an option.
+map:
+  - type: homeassistant_config
+    read_only: false
 
 ingress: true
 ingress_port: 8099
@@ -95,6 +105,9 @@ options:
   # External .xmq drivers uploaded in the WebUI, decoded in a separate
   # wmbusmeters instance (custom_drivers.py). Off by default.
   custom_drivers_enabled: false
+  # "Save to ESPHome" in the Board YAML tab: writes the generated file straight
+  # into the ESPHome folder of Home Assistant. Off by default.
+  esp_yaml_save_enabled: false
 
   # ── Wired M-Bus (separate engine, off by default) ──────────
   # Two independent gates: mbus_tab_visible only shows the tab, mbus_enabled
@@ -151,6 +164,7 @@ schema:
   esp_diag_history_enabled: bool?
   qds_walkby_enabled: bool
   custom_drivers_enabled: bool
+  esp_yaml_save_enabled: bool
   mbus_tab_visible: bool
   mbus_enabled: bool
   mbus_device: str?

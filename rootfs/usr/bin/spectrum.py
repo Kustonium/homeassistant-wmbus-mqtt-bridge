@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Spectrum analyzer tab (#spectrum): what a board's scanner sends, read back.
 
-A board with `spectrum_scanner: true` (SX1262, LR1121) sweeps a frequency range
+A board with `spectrum_scanner: true` (SX1262, LR1121, CC1101) sweeps a frequency range
 on request and publishes, every 250 ms (once a second in the first builds):
 
   wmbus/<board>/spectrum        {"t", "ms", "seq", "f0_khz", "step_khz", "n",

@@ -1,3 +1,25 @@
+## 1.6.36
+
+### Added
+- make the ESP32 board list easy to find (4506ff7)
+- own board from ESPHome's list of ESP32 boards (b8ecbd8)
+- check the pins of an own (DIY) board (c35d304)
+- save the board YAML straight to ESPHome (cebaa02)
+- CC1101 boards can scan (11c6c6e)
+- Board YAML: **Save to ESPHome**. The add-on creates the generated file in the `esphome` folder of Home Assistant, so only **Install** is left. New option `esp_yaml_save_enabled`, **off by default**, in a highlighted block of Settings, linked from the Boards and Board YAML tabs. It never changes or deletes an existing file (it proposes a free name), and lists the entries missing in `secrets.yaml`, reading their names only. Not available in Docker. Without an `esphome` folder in Home Assistant (ESPHome on another computer, or none) the option is not advertised and the message points to Copy and Download.
+- Board YAML, own board (DIY): pick your ESP32 from ESPHome's own list (517 boards with ESP32, S2, S3, C3, C5 or C6), enter the pins of the radio module and get a **whole** configuration, which can also be saved to ESPHome. Before, only the radio part was built. The list comes from ESPHome Device Builder (The ESPHome Authors, Apache 2.0), is checked weekly, and does not know radio pins; the boards were not tested with this receiver.
+- Board YAML, own board: the generator checks the pins: which cannot work, and which can but need care. Advice only, the YAML is generated either way.
+- **New permission:** for this the add-on now declares write access to the Home Assistant configuration folder (`map: homeassistant_config`). Home Assistant cannot grant the `esphome` folder alone or tie the access to an option, so it is there for everyone; with the option off the add-on writes nothing in it.
+
+### Changed
+- Board YAML: the list of over 500 ESP32 boards is easier to find. The last entry of the **Board** field now says that it opens the list, the ready sets have their own heading, and a sentence below the field points to it.
+- Spectrum analyzer: the CC1101 is now listed as a radio that can scan (it needs an ESP component newer than 1.44, with a 58 kHz filter, so transmitters look wider). The tab no longer calls it impossible, and the docs no longer say the scanner firmware is in preparation, since it ships in ESP 1.44.
+
+### Fixed
+- ask for a restart only when the saved option needs one (8832a01)
+- offer saving to ESPHome only where its folder exists (c7d11f1)
+- Settings: after saving, the message asks for a restart only when the change needs one, and it is shown in the language of the page. The same in the M-Bus tab, where changes never needed a restart.
+
 ## 1.6.35
 
 ### Added
