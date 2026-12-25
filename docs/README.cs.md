@@ -163,6 +163,7 @@ Najeď na **ⓘ** u záhlaví PŘÍJEM — máš legendu. Stručně:
   **neutrální** (šedé), ne červený alarm — měřič může být v noci / při nepřítomnosti /
   při slabé baterii tichý, takže nehlásíme planý poplach.
 - **📡 ESP** — měřič je označený (highlight) na některém z ESP.
+  V seznamu slyšených jsou tyto měřiče úplně nahoře ve vlastní skupině.
 - **📶 název N% · počet** — % příjmu a počet telegramů **na daném ESP** (z volitelné
   diagnostiky). Při více ESP vidíš, který přijímač měřič slyší a jak dobře. Barva:
   zelená ≥90 · jantarová ≥50 · červená <50.
@@ -503,7 +504,7 @@ kanál, které běžný přijímač nikdy neslyší.
 
 - Zapni ho v YAML desky (`wmbus_radio: spectrum_scanner: true`) a nahraj. Bez
   takové desky je záložka neaktivní a uvádí, které z tvých desek to umí (SX1276
-  ne; CC1101 potřebuje komponentu ESP novější než 1.44). Na CC1101 má filtr
+  ne; CC1101 potřebuje komponentu ESP 1.45 nebo novější). Na CC1101 má filtr
   58 kHz místo 29,3, takže vysílače vypadají širší.
 - Vyber desku, rozsah (celé pásmo, T1/C1 nebo S1/T2) a dobu (1, 5 nebo
   15 minut), pak **Spustit sken**. Během skenu tato deska nepřijímá rámce;
@@ -558,6 +559,7 @@ Výsledek zkopíruj do ESPHome v Home Assistantu (nebo stáhni), zkontroluj a na
   Seznam neříká nic o pinech rádia a desky z něj nebyly s tímto přijímačem
   vyzkoušeny, takže nejdřív stiskni **Validate**. Seznam se kontroluje každý
   týden; nové desky přijdou s aktualizací doplňku.
+  Konfigurace má tlačítko **Restart** pro Home Assistant.
 - Deska v seznamu není, nebo už konfiguraci máš? Nech pole prázdné a dostaneš jen
   rádiovou část (MQTT, čas, SPI a `wmbus_radio`) k vložení na konec toho YAML.
 - **Kontrola pinů**: ⛔ pin, který nebude fungovat (neexistuje, obsazen pamětí

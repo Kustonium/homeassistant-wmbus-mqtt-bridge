@@ -401,6 +401,7 @@ SNIPPET_BLOCKS = ("external_components", "mqtt", "time", "spi", "wmbus_radio")
 # The board half taken from the template as it is. Everything else there (GPIO
 # switches, flash size, logger port) belongs to the template's own board.
 BASE_BLOCKS = ("wifi", "api", "ota")
+RESTART_BUTTON = ["button:", "  - platform: restart", '    name: "Restart"']
 GPIO_RE = re.compile(r"^(?:GPIO)?0*([0-9]{1,2})$", re.I)
 
 # Module options of a hand-wired radio: they depend on the module, not on the
@@ -603,7 +604,9 @@ def _board_half(text: str, chip: str, board: list[str]) -> list[str]:
     lines += logger + [""]
     for block in BASE_BLOCKS:
         lines += _block(text, block).splitlines() + [""]
-    return lines
+    # Written here, not copied: only a whole configuration gets it. The radio-only
+    # part is pasted into a file that may already have a button: block.
+    return lines + RESTART_BUTTON + [""]
 
 
 def _generate_snippet(choices: dict, manifest: dict, tag: str) -> dict:
