@@ -165,6 +165,7 @@ Fahre mit der Maus über das **ⓘ** neben der EMPFANG-Überschrift für eine Le
   kann nachts / bei Abwesenheit / bei schwacher Batterie still sein, wir schlagen
   also keinen Fehlalarm.
 - **📡 ESP** — der Zähler ist auf einem der ESPs markiert (highlight).
+  In der Liste der gehörten Zähler stehen diese ganz oben in einer eigenen Gruppe.
 - **📶 Name N% · Anzahl** — Empfang % und Telegramm-Anzahl **pro ESP** (aus der
   optionalen Diagnose). Bei mehreren ESPs siehst du, welcher Empfänger den Zähler
   hört und wie gut. Farbe: grün ≥90 · gelb ≥50 · rot <50.
@@ -536,8 +537,8 @@ Zähler, die neben ihrem Kanal senden und die ein normaler Empfänger nie hört.
 
 - Im YAML der Platine einschalten (`wmbus_radio: spectrum_scanner: true`) und
   installieren. Ohne eine solche Platine bleibt der Tab inaktiv und nennt, welche
-  deiner Platinen es könnten (SX1276 nicht; CC1101 braucht eine ESP-Komponente
-  neuer als 1.44). Auf einem CC1101 ist der Filter 58 kHz statt 29,3 kHz breit,
+  deiner Platinen es könnten (SX1276 nicht; CC1101 braucht ESP-Komponente 1.45
+  oder neuer). Auf einem CC1101 ist der Filter 58 kHz statt 29,3 kHz breit,
   Sender wirken daher breiter.
 - Platine, Bereich (ganzes Band, T1/C1 oder S1/T2) und Dauer (1, 5 oder
   15 Minuten) wählen, dann **Scan starten**. Während des Scans empfängt diese
@@ -600,6 +601,7 @@ herunterladen), prüfen und installieren.
   kennt keine Funk-Pins, und die Platinen wurden mit diesem Empfänger nicht
   getestet, also zuerst **Validate** drücken. Die Liste wird wöchentlich
   abgeglichen; neue Platinen kommen mit einem Add-on-Update.
+  Die Konfiguration hat eine Schaltfläche **Restart** für Home Assistant.
 - Platine nicht in der Liste oder schon eine Konfiguration vorhanden? Feld leer
   lassen, dann entsteht nur der Funkteil (MQTT, Zeit, SPI und `wmbus_radio`) zum
   Einfügen am Ende dieses YAML.

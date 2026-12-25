@@ -163,6 +163,7 @@ Nájdi kurzorom na **ⓘ** pri hlavičke PRÍJEM — máš legendu. Stručne:
   **neutrálne** (sivé), nie červený alarm — merač môže byť v noci / pri neprítomnosti /
   pri slabej batérii tichý, takže nehlásime planý poplach.
 - **📡 ESP** — merač je označený (highlight) na niektorom z ESP.
+  V zozname počutých sú tieto merače úplne hore vo vlastnej skupine.
 - **📶 názov N% · počet** — % príjmu a počet telegramov **na danom ESP** (z voliteľnej
   diagnostiky). Pri viacerých ESP vidíš, ktorý prijímač merač počuje a ako dobre. Farba:
   zelená ≥90 · jantárová ≥50 · červená <50.
@@ -505,7 +506,7 @@ mimo svojho kanála, ktoré bežný prijímač nikdy nepočuje.
 
 - Zapni ho v YAML dosky (`wmbus_radio: spectrum_scanner: true`) a nahraj. Bez
   takej dosky je záložka neaktívna a uvádza, ktoré z tvojich dosiek to vedia
-  (SX1276 nie; CC1101 potrebuje komponent ESP novší ako 1.44). Na CC1101 má
+  (SX1276 nie; CC1101 potrebuje komponent ESP 1.45 alebo novší). Na CC1101 má
   filter 58 kHz namiesto 29,3, takže vysielače vyzerajú širšie.
 - Vyber dosku, rozsah (celé pásmo, T1/C1 alebo S1/T2) a čas (1, 5 alebo
   15 minút), potom **Spustiť sken**. Počas skenu táto doska neprijíma rámce;
@@ -562,6 +563,7 @@ nahraj.
   ESPHome. Zoznam nehovorí nič o pinoch rádia a dosky z neho neboli s týmto
   prijímačom vyskúšané, takže najprv stlač **Validate**. Zoznam sa kontroluje
   každý týždeň; nové dosky prídu s aktualizáciou doplnku.
+  Konfigurácia má tlačidlo **Restart** pre Home Assistant.
 - Doska v zozname nie je, alebo už konfiguráciu máš? Nechaj pole prázdne a
   dostaneš len rádiovú časť (MQTT, čas, SPI a `wmbus_radio`) na vloženie na koniec
   toho YAML.

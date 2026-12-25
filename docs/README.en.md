@@ -163,6 +163,7 @@ Hover the **ⓘ** next to the RECEPTION header for a legend. In short:
   Prolonged silence is **neutral** (grey), not a red alarm — a meter may be quiet
   at night / while you are away / on a weak battery, so we do not cry wolf.
 - **📡 ESP** — the meter is flagged (highlighted) on one of the ESPs.
+  On the list of heard meters these come first, in a block of their own.
 - **📶 name N% · count** — reception % and telegram count **per ESP** (from the
   optional diagnostics). With several ESPs you see which receiver hears the meter
   and how well. Colour: green ≥90 · amber ≥50 · red <50.
@@ -528,8 +529,8 @@ their channel, which a normal receiver never hears.
 
 - Turn it on in the board's YAML (`wmbus_radio: spectrum_scanner: true`) and
   install it. Without such a board the tab stays inactive and says which of your
-  boards could do it (SX1276 cannot; CC1101 needs an ESP component newer than
-  1.44). On a CC1101 the filter is 58 kHz instead of 29.3, so transmitters look
+  boards could do it (SX1276 cannot; CC1101 needs ESP component 1.45 or
+  newer). On a CC1101 the filter is 58 kHz instead of 29.3, so transmitters look
   wider.
 - Pick the board, the range (whole band, T1/C1 or S1/T2) and the time (1, 5 or
   15 minutes), then **Start scan**. While it scans, that board receives no
@@ -589,6 +590,7 @@ download it), check it and install it.
   also be saved to ESPHome. The list says nothing about radio pins, and the
   boards on it were not tested with this receiver, so press **Validate** first.
   A weekly check follows ESPHome's list; new boards come with an add-on update.
+  The configuration has a **Restart** button for Home Assistant.
 - Board not on the list, or a configuration already there? Leave the field empty
   and you get only the radio half (MQTT, time, SPI and `wmbus_radio`) to paste at
   the end of that YAML.

@@ -2501,13 +2501,31 @@ th.sortable:hover {
 }
 
 /* "Add" and "⋯" stay on one line; the unfolded actions wrap below them. */
-.actions.actions-compact {
-  min-width: 170px;
+.actions-main {
+  display: inline-flex;
+  gap: 6px;
+  white-space: nowrap;
 }
 
-.actions.actions-compact > .btn.primary,
-.actions.actions-compact > .btn-more {
-  white-space: nowrap;
+/* ───── Heard meters: twelve columns, so narrow gaps between them ─────
+   With the usual 12 px on both sides "Add" fell off the right edge on a
+   1700 px wide window. Phones show cards and keep their own spacing. */
+@media (min-width: 681px) {
+  .heard-list th,
+  .heard-list td {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  .heard-list th:first-child,
+  .heard-list td:first-child {
+    padding-left: 12px;
+  }
+
+  /* The date below it takes two lines anyway. */
+  .heard-list th[data-key="last_seen"] {
+    white-space: normal;
+  }
 }
 
 /* Keep the candidate medium identical in every locale: icon above the label.

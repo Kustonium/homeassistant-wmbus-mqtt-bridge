@@ -165,6 +165,7 @@ Najedź na **ⓘ** przy nagłówku ODBIÓR — masz legendę. W skrócie:
   Długa cisza to stan **neutralny** (szary), nie czerwony alarm — licznik bywa
   cichy nocą/po wyjeździe/przy słabej baterii, więc nie krzyczymy alarmem.
 - **📡 ESP** — licznik jest zaznaczony (highlight) na którymś ESP.
+  Na liście słyszanych takie liczniki są na samej górze, w osobnej grupie.
 - **📶 nazwa N% · liczba** — % odbioru i liczba telegramów **na danym ESP**
   (z opcjonalnej diagnostyki). Przy kilku ESP widać, który odbiornik łapie licznik
   i jak dobrze. Kolor: zielony ≥90 · bursztyn ≥50 · czerwony <50.
@@ -527,7 +528,7 @@ nadające poza swoim kanałem, których zwykły odbiornik nigdy nie słyszy.
 
 - Włącz go w YAML płytki (`wmbus_radio: spectrum_scanner: true`) i wgraj. Bez
   takiej płytki zakładka jest nieaktywna i podaje, które z Twoich płytek to
-  potrafią (SX1276 nie; CC1101 wymaga komponentu ESP nowszego niż 1.44). Na
+  potrafią (SX1276 nie; CC1101 wymaga komponentu ESP 1.45 lub nowszego). Na
   CC1101 filtr ma 58 kHz zamiast 29,3, więc nadajniki wyglądają na szersze.
 - Wybierz płytkę, zakres (całe pasmo, T1/C1 albo S1/T2) i czas (1, 5 albo
   15 minut), potem **Start skanu**. W trakcie skanu ta płytka nie odbiera ramek;
@@ -588,6 +589,7 @@ sprawdź i wgraj.
   radia, a płytki z niej nie były sprawdzone z tym odbiornikiem, więc najpierw
   naciśnij **Validate**. Lista ESPHome jest sprawdzana co tydzień; nowe płytki
   przychodzą z aktualizacją dodatku.
+  Konfiguracja ma przycisk **Restart** dla Home Assistant.
 - Płytki nie ma na liście albo masz już konfigurację? Zostaw pole puste, a
   dostaniesz samą część radiową (MQTT, czas, SPI i `wmbus_radio`) do wklejenia na
   koniec tego YAML.
