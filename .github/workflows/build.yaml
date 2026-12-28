@@ -14,7 +14,10 @@ on:
       - 'patches/**'
       - 'config.yaml'
       - 'translations/**'
-      - '.github/workflows/build.yaml'
+      # This file is deliberately not listed. A Dependabot bump of an action
+      # used here changes no image and carries no new version, so the run could
+      # only fail in "Enforce version bump". A release always changes
+      # config.yaml, which starts the build.
   workflow_dispatch:
 
 permissions:
@@ -64,7 +67,7 @@ jobs:
           echo "Files changed in this push:"
           echo "${CHANGED}" | sed 's/^/  /'
 
-          PATTERN="^(rootfs/|Dockerfile|patches/|config\.yaml|translations/|\.github/workflows/build\.yaml$)"
+          PATTERN="^(rootfs/|Dockerfile|patches/|config\.yaml|translations/)"
           if echo "${CHANGED}" | grep -qE "${PATTERN}"; then
             echo "image-affecting change — building"
             echo "skip=false" >> "$GITHUB_OUTPUT"
