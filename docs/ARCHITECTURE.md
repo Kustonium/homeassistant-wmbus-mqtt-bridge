@@ -265,7 +265,11 @@ version 0x34 (worked out in discussion #180).
   with constants, a table indexed by a frame byte (the seed) and variables. A
   variable is either an expression of the address bytes (`id0..id3`, integers,
   `+ - ^ & | << >>`, parentheses; parsed, never `eval`ed) or solved from a word
-  whose plain value is known (allowed only in the last step);
+  whose plain value is known (allowed only in the last step). A solved variable
+  always gets some value, also for a series with other constants, so a format
+  can list the known values (`one_of`) and further words with a known plain
+  value (`check`); a frame that does not fit is not decoded, and the log says
+  so once per meter;
 - **frames**: per frame type, the fields (offset, scale) named as wmbusmeters
   names them (`*_hca`, `*_c`, ...), so Discovery treats them like any field;
 - **tests**: telegrams with the values they must decode to. A file without

@@ -1028,6 +1028,8 @@ geschriebenen `bridge.sh` — wird unter GPL-3.0 verteilt.
 Ein von **Kustonium** entwickelter Fork: MQTT-Eingang statt lokalem Dongle, eine
 WebUI in 5 Sprachen, LISTEN/ADD, Wertfilterung und Treibervergleich.
 
+Dank an **[pelik911](https://github.com/pelik911)** für Telegramme von sieben Heizkostenverteilern B METERS Hydroclima aus mehr als einem Tag und die dazu notierten Displaywerte. Ohne sie könnte das Add-on dieses Modell nicht lesen ([Diskussion](https://github.com/Kustonium/homeassistant-wmbus-mqtt-bridge/discussions/180)).
+
 ---
 
 Fragen / Fehler → [GitHub Issues](https://github.com/Kustonium/homeassistant-wmbus-mqtt-bridge/issues).

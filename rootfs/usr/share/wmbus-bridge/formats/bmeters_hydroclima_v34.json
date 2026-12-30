@@ -7,8 +7,9 @@
     "Manufacturer block after CI 0x78: 0F <seed> <frame type> ... Byte 1 is the low byte of the telegram counter; its low nibble selects the key word.",
     "Every 16-bit little-endian word from the start offset is obfuscated the same way: c = ((((p + A) ^ K[seed]) + 0x02D3) ^ 0x7ADE) + D.",
     "A comes from the meter address. D takes one value per meter; it is solved from the word that always holds 0x0800 in long frames and remembered for short frames.",
+    "Other series use another constant than 0x7ADE; D would then still be solved, to a wrong value. So D must be one of the two known values, and the two words before 0x0800 must be 0x0000 and 0x001F, as in all 1374 long frames of the seven allocators below. Otherwise the frame is not decoded.",
     "Frame 0x13 and 0x12: long frames (current values). Frame 0x17: short frame (monthly history, newest first, then U).",
-    "Field names follow the wmbusmeters driver hydroclimav34, so entities keep their names when wmbusmeters takes the format over: allocation (C, current billing period), target (U, previous billing period), average ambient temperature of the current (tC) and previous (tU) billing period (B METERS product card). The monthly history (short frame) is only decoded here. Worked out 2026-11 from a public series in discussion #180 (seven allocators, display readings)."
+    "Field names follow the wmbusmeters driver hydroclimav34, so entities keep their names when wmbusmeters takes the format over: allocation (C, current billing period), target (U, previous billing period), average ambient temperature of the current (tC) and previous (tU) billing period (B METERS product card). The monthly history (short frame) is only decoded here. Worked out 2026-11 from telegrams and display readings of seven allocators, collected and published by pelik911 in discussion #180."
   ],
   "match": {"mfct_bytes": "B009", "version": "34", "type": "08", "ci": "78", "payload_prefix": "0F"},
   "frame_type_byte": 2,
@@ -20,7 +21,10 @@
   },
   "vars": {
     "A": {"expr": "((id0 ^ id3) << 8) | (id1 ^ id2)"},
-    "D": {"solve": {"word": {"13": 33, "12": 31}, "plain": "0x0800"}}
+    "D": {"solve": {"word": {"13": 33, "12": 31}, "plain": "0x0800",
+                    "one_of": ["0xCE9A", "0x923F"],
+                    "check": [{"word": {"13": 31, "12": 29}, "plain": "0x001F"},
+                              {"word": {"13": 29, "12": 27}, "plain": "0x0000"}]}}
   },
   "transform": [
     {"op": "add", "var": "A"},

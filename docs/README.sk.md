@@ -956,6 +956,8 @@ distribuovaný pod GPL-3.0.
 Fork vyvíjaný **Kustonium**: MQTT vstup namiesto lokálneho donglu, WebUI v 5 jazykoch,
 LISTEN/ADD, filtrovanie hodnôt a porovnanie ovládačov.
 
+Poďakovanie patrí **[pelik911](https://github.com/pelik911)** za viac než deň telegramov zo siedmich indikátorov vykurovacích nákladov B METERS Hydroclima a hodnoty opísané z ich displejov. Bez nich by doplnok tento model nevedel prečítať ([diskusia](https://github.com/Kustonium/homeassistant-wmbus-mqtt-bridge/discussions/180)).
+
 ---
 
 Otázky / chyby → [GitHub Issues](https://github.com/Kustonium/homeassistant-wmbus-mqtt-bridge/issues).
