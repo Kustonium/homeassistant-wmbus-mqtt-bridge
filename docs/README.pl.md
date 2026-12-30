@@ -1023,6 +1023,8 @@ GPL-3.0.
 Fork rozwijany przez **Kustonium**: wejście MQTT zamiast lokalnego dongla, WebUI
 w 5 językach, LISTEN/ADD, filtrowanie wartości i porównywanie driverów.
 
+Podziękowania dla **[pelik911](https://github.com/pelik911)** za ponad dobę telegramów z siedmiu podzielników B METERS Hydroclima i odczyty spisane z ich wyświetlaczy. Bez nich dodatek nie umiałby odczytać tego modelu ([dyskusja](https://github.com/Kustonium/homeassistant-wmbus-mqtt-bridge/discussions/180)).
+
 ---
 
 Pytania / błędy → [GitHub Issues](https://github.com/Kustonium/homeassistant-wmbus-mqtt-bridge/issues).

@@ -1,3 +1,14 @@
+## 1.6.38
+
+### Changed
+- Developer notes (`patches/README.md`): the local patch for Tauron/KPL electricity meters is described as retired, because wmbusmeters handles these meters itself since 3.1 with the `sanxing` driver. Nothing changes in the add-on.
+- README: thanks to pelik911, whose telegrams and display readings made it possible to read B METERS Hydroclima heat cost allocators.
+- Board YAML generator follows ESP component **1.46**: the configurations of all nine ready-made boards now have a **Restart** button in Home Assistant. They also have `discovery_unique_id_generator: mac`, so with two boards on one broker the "Restart" or "Uptime" of the second one is no longer ignored. If you replace the YAML of a board you already use, its entities may appear once more under new IDs; delete the old, unavailable ones.
+
+### Fixed
+- no value instead of a wrong one for an unknown Hydroclima series (2564ef8)
+- B METERS Hydroclima heat cost allocators (version 0x34): some series use another key than the one the add-on knows, and could show wrong numbers. Such an allocator now shows **no value instead of a wrong one**, and the log says once that its telegrams do not fit. Allocators that read correctly so far are not affected.
+
 ## 1.6.37
 
 ### Added

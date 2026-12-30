@@ -995,6 +995,8 @@ is distributed under GPL-3.0.
 A fork developed by **Kustonium**: MQTT input instead of a local dongle, a WebUI in
 5 languages, LISTEN/ADD, value filtering, and driver comparison.
 
+Thanks to **[pelik911](https://github.com/pelik911)** for more than a day of telegrams from seven B METERS Hydroclima heat cost allocators, with readings written down from their displays. Without them the add-on could not read this model ([discussion](https://github.com/Kustonium/homeassistant-wmbus-mqtt-bridge/discussions/180)).
+
 ---
 
 Questions / bugs → [GitHub Issues](https://github.com/Kustonium/homeassistant-wmbus-mqtt-bridge/issues).

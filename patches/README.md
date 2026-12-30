@@ -7,11 +7,17 @@ through configuration.
 **Upstream wins.** Every patch declares a signal that upstream has solved the
 problem itself. When that signal appears, the patch is skipped and the build log
 says so. When a patch no longer applies, the build **fails** instead of quietly
-shipping without it — the pin is bumped by a monthly cron, and a workaround that
+shipping without it — a weekly check proposes pin bumps, and a workaround that
 evaporates while the release notes still imply it works is worse than no
 workaround at all.
 
 ## 0001 — Tauron/KPL non-standard decrypt check bytes
+
+**Status: retired, not applied to the current pin.** wmbusmeters handles these
+meters itself since 3.1, with its `sanxing` driver, so with 3.1.1 (`80ea8218`)
+the build log says "upstream now handles KPL itself -> skipping
+0001-kpl-decrypt-check-bytes.patch". The patch is kept for a build from an older
+pin; the rest of this section describes that case unless it says otherwise.
 
 **Symptom.** A user with a Polish Tauron electricity meter (manufacturer flag
 `KPL`, `0x2E0C`) supplies the correct AES key and gets no entities at all, plus:
@@ -40,22 +46,28 @@ guarded by both the manufacturer and the exact byte pair, so no other meter can
 be affected, and if the pair turns out not to be constant the patch simply stops
 matching.
 
-**Upstream signal (retirement).** `MANUFACTURER_KPL` appearing in `src/wmbus.cc`,
-or a driver named after the manufacturer/utility. `manufacturers.h` is
-deliberately *not* part of the signal: the `KPL` flag code has been listed there
-for years — as "KPLC Power, Kenya" — with no telegram handling attached.
+**Upstream signal (retirement).** Any one of these in the checkout:
 
-**Driver.** None is shipped. Detection would need
-`addDetection(MANUFACTURER_KPL, …)`, which no upstream driver has, so `auto` will
-not pick this meter up: configure it explicitly as `amiplus`. The field set is
-reported to match `amiplus` apart from the header.
+- `MANUFACTURER_KPL`, `609b` or `sanxing` in `src/wmbus.cc`,
+- `sanxing_609b` or `setSanxing609BDecode` in `src/driver_dynamic.cc` or
+  `src/meters*.h`,
+- a driver file named after `kpl`, `tauron` or `sanxing`.
 
-**Evidence, and its limits.** The mechanism is verified from upstream source; the
-patch applies to the pinned commit, compiles, passes upstream's own `make test`
-("All tests ok!") and this repository's 14 golden decode fixtures. What is *not*
-verified is the fix itself: nobody here has such a meter, and no raw telegram was
-available. It rests on a single third-party report (forum.arturhome.pl, thread
-"Licznik S34U28 od Taurona") and on the fork `zelo66/wmbusmeterCustom`, whose
-author says plainly that it was written "by AI, just to make it work". If you
-have this meter, please open an issue with a raw telegram — that is what would
-turn this from plausible into verified.
+`manufacturers.h` is deliberately *not* part of the signal: the `KPL` flag code
+has been listed there for years - as "KPLC Power, Kenya" - with no telegram
+handling attached.
+
+**Driver.** Use `sanxing` or `auto`. Upstream accepts `60 9b` only for a driver
+that asks for it (`transform_payload = buggy_sanxing_609B`), and `sanxing` is the
+one that does. `amiplus`, the driver to use while the patch was applied, now
+rejects these meters. A meter still configured as `amiplus` is written with
+`sanxing` after its first rejection (`bridge-lib/07-meters.sh`).
+
+**Evidence, and its limits.** While the patch was in use, no raw telegram was
+available: it rested on a single third-party report (forum.arturhome.pl, thread
+"Licznik S34U28 od Taurona") and on the fork `zelo66/wmbusmeterCustom`. Since
+then upstream's `sanxing` test has brought real records from such a meter,
+re-encrypted under a made-up key. On that frame 3.0.0 with this patch and
+`amiplus` gives the same fields and values as 3.1.1 with `sanxing`, which adds
+`absolute_max_power_consumption_kw` and `fabrication_no`. Two golden fixtures
+guard it: `tests/fixtures/kpl` (constructed) and `tests/fixtures/sanxing/real`.

@@ -43,7 +43,7 @@ import re
 import subprocess
 import sys
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 PREFIX = "vendor_"
 FORMATS_DIR = os.environ.get("VENDOR_FORMATS_DIR", "/usr/share/wmbus-bridge/formats")
@@ -197,7 +197,15 @@ class Format:
             elif "solve" in vdef:
                 s = vdef["solve"]
                 words = {k.lower(): _int(v, f"vars.{vname}.solve.word") for k, v in (s.get("word") or {}).items()}
-                self.vars_solve[vname] = (words, _int(s.get("plain"), f"vars.{vname}.solve.plain") & self.mask)
+                one_of = [_int(v, f"vars.{vname}.solve.one_of") & self.mask for v in s.get("one_of") or []]
+                checks = []
+                for ch in s.get("check") or []:
+                    cw = {k.lower(): _int(v, f"vars.{vname}.solve.check.word") for k, v in (ch.get("word") or {}).items()}
+                    if not cw:
+                        raise FormatError(f"vars.{vname}.solve.check: no word")
+                    checks.append((cw, _int(ch.get("plain"), f"vars.{vname}.solve.check.plain") & self.mask))
+                self.vars_solve[vname] = (words, _int(s.get("plain"), f"vars.{vname}.solve.plain") & self.mask,
+                                          one_of, checks)
             else:
                 raise FormatError(f"variable {vname}: needs expr or solve")
         self.steps = []
@@ -282,8 +290,15 @@ class Format:
             x = (x - k) & self.mask if op == "add" else (x + k) & self.mask if op == "sub" else x ^ k
         return x
 
-    def decode(self, raw: bytes, cache: Dict[str, int]) -> Optional[Tuple[str, Dict[str, Any]]]:
-        """(meter id, fields) of one frame, or None. cache keeps solved variables per meter."""
+    def decode(self, raw: bytes, cache: Dict[str, int],
+               rejected: Optional[Set[str]] = None) -> Optional[Tuple[str, Dict[str, Any]]]:
+        """(meter id, fields) of one frame, or None. cache keeps solved variables per meter.
+
+        A solved variable always has some value, also when the constants of the
+        format are not those of this meter: the fields would then be plausible
+        nonsense. So the value must be a known one (one_of) and other words with
+        a known plain value must come out right (check); otherwise the frame is
+        not decoded, the cache keeps what it had and the meter goes to rejected."""
         if not self.matches(raw):
             return None
         p = raw[11:]
@@ -298,17 +313,33 @@ class Format:
         seed = p[self.seed_byte] & self.seed_mask
         env = {k: f(ids) & self.mask for k, f in self.vars_expr.items()}
         last = len(self.steps) - 1
-        for vname, (words, plain) in self.vars_solve.items():
+        solved: Dict[str, int] = {}
+        for vname, (words, plain, one_of, _) in self.vars_solve.items():
             off = words.get(ftype)
             c = self._word(p, off) if off is not None else None
             if c is not None:
                 op = self.steps[last][0]
                 part = self._encode_upto(plain, seed, env, last)
                 val = (c - part) & self.mask if op == "add" else (part - c) & self.mask if op == "sub" else c ^ part
-                cache[f"{mid}:{vname}"] = val
-            if f"{mid}:{vname}" not in cache:
+                if one_of and val not in one_of:
+                    if rejected is not None:
+                        rejected.add(mid)
+                    return None
+                solved[vname] = val
+            elif f"{mid}:{vname}" not in cache:
                 return None   # e.g. a short frame before any long frame of this meter
-            env[vname] = cache[f"{mid}:{vname}"]
+            env[vname] = solved[vname] if vname in solved else cache[f"{mid}:{vname}"]
+        for vname in solved:
+            for cwords, cplain in self.vars_solve[vname][3]:
+                off = cwords.get(ftype)
+                if off is None:
+                    continue
+                c = self._word(p, off)
+                if c is None or self.decode_word(c, seed, env) != cplain:
+                    if rejected is not None:
+                        rejected.add(mid)
+                    return None
+        cache.update({f"{mid}:{vname}": val for vname, val in solved.items()})
         out: Dict[str, Any] = {}
         for fname, off, scale, signed in frame["fields"]:
             c = self._word(p, off)
@@ -491,6 +522,7 @@ def cmd_stage(a) -> int:
         active = []
     cache: Dict[str, int] = {}
     last: Dict[str, Dict[str, Any]] = {}
+    warned: Set[str] = set()
     for line in sys.stdin:
         if not active:
             continue
@@ -502,8 +534,14 @@ def cmd_stage(a) -> int:
                 continue
             raw = bytes.fromhex(s)
             for fmt in active:
-                res = fmt.decode(raw, cache)
+                rejected: Set[str] = set()
+                res = fmt.decode(raw, cache, rejected)
                 if res is None:
+                    for mid in rejected - warned:
+                        if mid in meters and meters[mid][1] == fmt.driver:
+                            warned.add(mid)
+                            print(f"vendor format {fmt.name}: meter {mid}: a telegram does not fit the known keys "
+                                  f"of this format -> not decoded", file=sys.stderr)
                     continue
                 mid, fields = res
                 meter = meters.get(mid)

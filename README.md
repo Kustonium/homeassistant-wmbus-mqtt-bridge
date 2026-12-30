@@ -335,6 +335,10 @@ mosquitto_sub -h localhost -p 1883 -t 'wmbusmeters/#' -v
 - wmbusmeters — https://github.com/wmbusmeters/wmbusmeters (GPL-3.0)
 - wmbusmeters-ha-addon — https://github.com/wmbusmeters/wmbusmeters-ha-addon (GPL-3.0)
 
+### Thanks
+
+- **[pelik911](https://github.com/pelik911)**: more than a day of telegrams from seven B METERS Hydroclima heat cost allocators, with readings written down from their displays. Without them the add-on could not read this model ([discussion](https://github.com/Kustonium/homeassistant-wmbus-mqtt-bridge/discussions/180)).
+
 ### Support
 
 Maintained in spare time, best effort, not a business and without warranty: [SUPPORT.md](SUPPORT.md) · [po polsku](SUPPORT_PL.md).
