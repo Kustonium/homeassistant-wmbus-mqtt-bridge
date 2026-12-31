@@ -14,17 +14,6 @@ configuration:
   custom_drivers_enabled:
     name: "Sterowniki zewnętrzne (zaawansowane)"
     description: "Pozwala wgrać własne pliki sterowników wmbusmeters (.xmq) na osobnym ekranie i używać ich dla liczników ustawionych na sterownik external_. Działają w osobnej instancji wmbusmeters, więc wadliwy plik nie zatrzyma pozostałych liczników. Domyślnie wyłączone; włączaj tylko, jeśli wiesz, co robi plik."
-  qds_walkby_enabled:
-    name: "Blok walk-by Qundis (zaawansowane)"
-    description: >-
-      Obsługuje liczniki Qundis (`qds`, `qcaloric`, `qheat_55` i pokrewne). Na
-      warstwie wM-Bus ich ramki wyglądają na nieszyfrowane, więc nic nie
-      sygnalizuje potrzeby klucza — a odczyty są upakowane w rekordzie
-      producenta (`0DFF5F`) i od generacji 2026 ten rekord jest sam w sobie
-      zaszyfrowany. Bez tego bloku dekoder może raz na jakiś czas opublikować
-      szyfrogram jako odczyt (np. 15430,611 m³ na liczniku pokazującym 1,387).
-      Włącz i wpisz zwykły klucz AES licznika w jego wpisie, żeby dostać
-      czytelne wartości; zostaw wyłączone, jeśli nie masz liczników Qundis.
   meters:
     name: Liczniki
     description: Lista liczników do dekodowania.

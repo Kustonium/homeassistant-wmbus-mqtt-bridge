@@ -14,17 +14,6 @@ configuration:
   custom_drivers_enabled:
     name: "Externé ovládače (pokročilé)"
     description: "Umožňuje nahrať vlastné súbory ovládačov wmbusmeters (.xmq) na samostatnej obrazovke a používať ich pre merače nastavené na ovládač external_. Bežia v samostatnej inštancii wmbusmeters, takže chybný súbor nezastaví ostatné merače. Predvolene vypnuté; zapínajte len vtedy, keď viete, čo súbor robí."
-  qds_walkby_enabled:
-    name: "Blok walk-by Qundis (pokročilé)"
-    description: >-
-      Obsluhuje merače Qundis (`qds`, `qcaloric`, `qheat_55` a príbuzné). Na
-      vrstve wM-Bus ich rámce vyzerajú nešifrovane, takže nič nesignalizuje
-      potrebu kľúča — údaje sú však zabalené v zázname výrobcu (`0DFF5F`) a
-      od generácie 2026 je tento záznam sám o sebe šifrovaný. Bez tohto bloku
-      môže dekodér občas publikovať šifrovaný text ako údaj (napr. 15430,611 m³
-      na merači, ktorý ukazuje 1,387). Zapnite a vložte bežný AES kľúč merača
-      do jeho záznamu, aby prišli čitateľné hodnoty; nechajte vypnuté, ak
-      merače Qundis nemáte.
   meters:
     name: Merače
     description: Zoznam meračov na dekódovanie.

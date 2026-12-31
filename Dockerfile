@@ -64,6 +64,9 @@ RUN git clone https://github.com/wmbusmeters/wmbusmeters.git . \
 # built-in C++ drivers reported by --listdrivers (or the older --listmeters).
 # Keep the compatibility fallback: upstream renamed the option and a silent
 # empty list would hide built-in drivers such as izar from the WebUI.
+# A driver upstream marks as replaced (setDeprecatedBy in the C++ drivers,
+# driver/deprecated_by in XMQ) gets "replaced_by"; the WebUI lists those last,
+# in a group of their own.
 RUN set -eu; \
     if /out/wmbusmeters --listdrivers > /tmp/wmbus-driver-list 2>/dev/null; then \
       :; \
@@ -73,12 +76,19 @@ RUN set -eu; \
       echo "wmbusmeters exposes neither --listdrivers nor --listmeters" >&2; \
       exit 1; \
     fi; \
+    { awk 'FNR==1{n=""} \
+        /setName\("/{split($0,a,"\""); n=a[2]} \
+        /setDeprecatedBy\("/{split($0,a,"\""); r=a[2]; sub(/[^A-Za-z0-9_].*/,"",r); if (n!="" && r!="") print n"\t"r}' src/driver_*.cc; \
+      awk 'FNR==1{n=""} \
+        /^    name[[:space:]]*=/{n=$0; sub(/^[^=]*=[[:space:]]*/,"",n); sub(/[^A-Za-z0-9_].*/,"",n)} \
+        /^    deprecated_by[[:space:]]*=/{r=$0; sub(/^[^=]*=[^A-Za-z0-9_]*/,"",r); sub(/[^A-Za-z0-9_].*/,"",r); if (n!="" && r!="") print n"\t"r}' drivers/src/*.xmq; \
+    } > /tmp/wmbus-old-drivers; \
     { awk '{print $1"\t"$2}' /tmp/wmbus-driver-list; \
       for f in drivers/src/*.xmq; do \
         awk -F= '/^[[:space:]]*name[[:space:]]*=/{gsub(/[[:space:]]/,"",$2);n=$2} /^[[:space:]]*meter_type[[:space:]]*=/{gsub(/[[:space:]]/,"",$2);t=$2; print n"\t"t; exit}' "$f"; \
       done; \
     } | sort -u \
-      | awk -F'\t' 'BEGIN{printf "["; s=""} $1!=""{printf "%s{\"driver\":\"%s\",\"type\":\"%s\"}",s,$1,$2; s=","} END{print "]"}' \
+      | awk -F'\t' 'BEGIN{while ((getline l < "/tmp/wmbus-old-drivers") > 0) {split(l,a,"\t"); old[a[1]]=a[2]} printf "["; s=""} $1!=""{printf "%s{\"driver\":\"%s\",\"type\":\"%s\"%s}",s,$1,$2,(($1 in old) ? ",\"replaced_by\":\"" old[$1] "\"" : ""); s=","} END{print "]"}' \
       > /out/drivers.json; \
     grep -q '"driver":"izar"' /out/drivers.json || { echo "built-in driver izar missing from drivers.json" >&2; exit 1; }
 

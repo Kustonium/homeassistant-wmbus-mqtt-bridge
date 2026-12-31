@@ -1,3 +1,13 @@
+## 1.6.39
+
+### Changed
+- **Qundis meters set to the `qwater` or `qheat` driver**: please change them to `qwaterv2` or `qheatv2`. The old drivers can show wrong values when a meter encrypts its reading. The names of some values differ between the old and the new driver, so some entities in Home Assistant will be new.
+- Driver list (adding a meter, changing its driver, wired M-Bus): drivers that wmbusmeters has replaced are now at the end, under **Old drivers**, each with its successor, for example `qwater → qwaterv2`. Before, `qwater` stood right above `qwaterv2` with nothing to tell them apart. Meters already set to an old driver keep it.
+- Developer notes: a development build no longer compiles wmbusmeters each time and does not wait for the tests, which now run several at once. A version still appears only when the build and all tests have passed. Nothing changes in the add-on.
+
+### Removed
+- **Qundis walk-by block (`qds_walkby_enabled`)**: the option is gone, because wmbusmeters now reads these telegrams itself. With it on, no configured meter was decoded, of any make: all of them stayed at "Waiting for first telegram" ([#207](https://github.com/Kustonium/homeassistant-wmbus-mqtt-bridge/issues/207)). If you had it on, your meters start decoding after this update and there is nothing to change in the configuration.
+
 ## 1.6.38
 
 ### Changed

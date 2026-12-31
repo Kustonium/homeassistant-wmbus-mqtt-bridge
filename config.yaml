@@ -1,6 +1,6 @@
 name: "wMBus MQTT Bridge"
 description: "wM-Bus over MQTT (RAW HEX) + optional wired M-Bus -> wmbusmeters -> Home Assistant Discovery"
-version: "1.6.38"
+version: "1.6.39"
 slug: "wmbus_mqtt_bridge"
 stage: experimental
 image: "ghcr.io/kustonium/{arch}-addon-wmbus_mqtt_bridge"
@@ -94,14 +94,6 @@ options:
   # is refused on an SD card or eMMC, under 2 GB of RAM or under 2 GB of free disk.
   esp_rx_history_hours: "0"
 
-  # Qundis (QDS/LSE) manufacturer walk-by block (0DFF5F). Off by default: it
-  # only affects meters that emit that block, and it inserts a rewriting stage
-  # ahead of the decoder. With it off the decode path is byte-for-byte what it
-  # was. On, it (a) neutralises walk-by records the decoder cannot validate, so
-  # upstream's single-byte gate cannot publish ciphertext as a reading, and
-  # (b) decrypts the 2026-generation encrypted block when the meter's ordinary
-  # AES key is configured. See docs/ARCHITECTURE.md.
-  qds_walkby_enabled: false
   # External .xmq drivers uploaded in the WebUI, decoded in a separate
   # wmbusmeters instance (custom_drivers.py). Off by default.
   custom_drivers_enabled: false
@@ -162,7 +154,6 @@ schema:
   # Assistant shows it only under "Show unused optional configuration options";
   # the WebUI settings show it only while it is on. Off when absent.
   esp_diag_history_enabled: bool?
-  qds_walkby_enabled: bool
   custom_drivers_enabled: bool
   esp_yaml_save_enabled: bool
   mbus_tab_visible: bool

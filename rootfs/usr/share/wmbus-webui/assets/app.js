@@ -4321,6 +4321,19 @@
     `;
   }
 
+  // Drivers wmbusmeters marks as replaced ("replaced_by" in drivers.json):
+  // the last group of a picker, each with the name of its successor. They stay
+  // selectable, because existing configurations use them.
+  function oldDriversOptgroup(selected) {
+    const old = {};
+    (state.drivers || []).forEach(d => { if (d.driver && d.replaced_by) old[d.driver] = d.replaced_by; });
+    const names = Object.keys(old).sort();
+    if (!names.length) return "";
+    const sel = String(selected || "").toLowerCase();
+    return `<optgroup label="${escapeHtml(t("old_drivers_group", "Old drivers"))}">${names.map(n =>
+      `<option value="${escapeHtml(n)}"${n.toLowerCase() === sel ? " selected" : ""}>${escapeHtml(`${n} → ${old[n]}`)}</option>`).join("")}</optgroup>`;
+  }
+
   // Driver picker shared by the add-meter and change-driver modals.
   // A real <select> (mouse-browsable, grouped by meter type, built from
   // assets/drivers.json = the wmbusmeters copy shipped in THIS image) plus a
@@ -4356,7 +4369,7 @@
     const groups = {};
     drivers.forEach(d => {
       const n = d.driver || "";
-      if (!n || n === "auto" || n === "unknown") return;
+      if (!n || n === "auto" || n === "unknown" || d.replaced_by) return;
       const g = d.type || "Other";
       (groups[g] = groups[g] || []).push(n);
     });
@@ -4372,6 +4385,7 @@
       <select id="${selId}" onchange="${selectJs}">
         <option value="auto"${(!isCustom && pre === "auto") ? " selected" : ""}>auto</option>
         ${optgroups}
+        ${oldDriversOptgroup(isCustom ? "" : pre)}
         <option value="__custom__"${isCustom ? " selected" : ""}>${escapeHtml(t("driver_custom_option", "Other (type manually)…"))}</option>
       </select>
       <div id="${wrapId}" style="${isCustom ? "" : "display:none;"}margin-top:6px;">
@@ -5708,19 +5722,22 @@
                 oninput="window.__mbusMeterSet(${index}, 'type', this.value)">`;
     }
     const types = {};
+    const old = new Set();
     for (const d of state.drivers || []) {
       const name = String(d.driver || "").trim().toLowerCase();
       if (name && !(name in types)) types[name] = String(d.type || "");
+      if (name && d.replaced_by) old.add(name);
     }
     // Catalog not loaded yet: keep the saved name selectable, never turn it into "auto".
     if (!known) names.push(value);
-    const options = names.map(n => {
+    const options = names.filter(n => !old.has(n.toLowerCase())).map(n => {
       const type = types[n.toLowerCase()];
       return `<option value="${escapeHtml(n)}"${n.toLowerCase() === value.toLowerCase() ? " selected" : ""}>${
         escapeHtml(type ? `${n} — ${type}` : n)}</option>`;
     }).join("");
     return `<select class="mbus-m-type" data-i="${index}" title="${hint}"
               onchange="window.__mbusTypePick(${index}, this.value)">${options}
+              ${oldDriversOptgroup(value)}
               <option value="__other__">${escapeHtml(t("mbus_driver_other", "Other…"))}</option></select>`;
   }
 

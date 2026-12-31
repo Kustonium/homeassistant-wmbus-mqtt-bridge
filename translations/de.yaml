@@ -14,18 +14,6 @@ configuration:
   custom_drivers_enabled:
     name: "Externe Treiber (fortgeschritten)"
     description: "Erlaubt, eigene wmbusmeters-Treiberdateien (.xmq) auf einer eigenen Seite hochzuladen und für Zähler mit einem external_-Treiber zu verwenden. Sie laufen in einer eigenen wmbusmeters-Instanz, sodass eine fehlerhafte Datei die übrigen Zähler nicht anhält. Standardmäßig aus; nur einschalten, wenn Sie wissen, was die Datei tut."
-  qds_walkby_enabled:
-    name: "Qundis-Walk-by-Block (fortgeschritten)"
-    description: >-
-      Behandelt Qundis-Zähler (`qds`, `qcaloric`, `qheat_55` und Verwandte). Auf
-      der wM-Bus-Ebene sehen ihre Frames unverschlüsselt aus, nichts weist also
-      darauf hin, dass ein Schlüssel nötig ist — die Messwerte stecken jedoch
-      in einem Herstellersatz (`0DFF5F`), und seit der Generation 2026 ist dieser
-      Satz selbst verschlüsselt. Ohne diesen Block kann der Decoder gelegentlich
-      Chiffretext als Messwert veröffentlichen (z. B. 15430,611 m³ auf einem
-      Zähler, der 1,387 zeigt). Einschalten und den gewöhnlichen AES-Schlüssel
-      des Zählers in dessen Eintrag setzen liefert lesbare Werte; auslassen,
-      wenn keine Qundis-Zähler vorhanden sind.
   meters:
     name: Zähler
     description: Liste der zu dekodierenden Zähler.
