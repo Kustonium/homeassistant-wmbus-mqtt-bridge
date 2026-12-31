@@ -14,17 +14,6 @@ configuration:
   custom_drivers_enabled:
     name: "External drivers (advanced)"
     description: "Lets you upload your own wmbusmeters driver files (.xmq) on a separate screen and use them for meters set to an external_ driver. They run in a separate wmbusmeters instance, so a faulty file cannot stop the other meters. Off by default; turn on only if you know what the file does."
-  qds_walkby_enabled:
-    name: "Qundis walk-by block (advanced)"
-    description: >-
-      Handles Qundis meters (`qds`, `qcaloric`, `qheat_55` and their kin). At the
-      wM-Bus layer their frames look unencrypted, so nothing signals that a key
-      is needed — but the readings are packed inside a manufacturer record
-      (`0DFF5F`) and, since the 2026 generation, that record is itself
-      encrypted. Without this block the decoder can occasionally publish
-      ciphertext as a reading (e.g. 15430.611 m³ on a meter showing 1.387).
-      Turn on and put the meter's ordinary AES key in its meter entry to get
-      readable values; leave off if you have no Qundis meters.
   meters:
     name: Meters
     description: List of meters to decode.

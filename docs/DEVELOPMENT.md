@@ -32,19 +32,22 @@ For a triggered build, the dependency graph is:
 1. **Gate** examines the push range and decides whether the run is image-affecting.
 2. **Static tests** run after the gate and verify the driver-catalog and
    Discovery publication contracts.
-3. **Build** runs after static tests and builds both amd64 and aarch64 images.
+3. **Build** runs next to the static tests and builds both amd64 and aarch64
+   images. Compiled layers are kept in GHCR under the `buildcache` tag, so
+   wmbusmeters is compiled again only when its pin, `patches/` or the base image
+   changes.
    Each architecture image is pushed with both the mutable `:dev` tag and the
    run-specific `:X.Y.Z-dev.<run_number>` tag.
 4. **Manifest**, **Decode smoke**, and **Standalone boot** all start after the
    architecture builds and run independently of one another. Manifest publishes
    both the run-specific multi-arch tag and the mutable standalone `:dev` tag.
-5. **Bump** updates `config.yaml` only after build, manifest, decode smoke, and
-   standalone boot have all passed.
+5. **Bump** updates `config.yaml` only after static tests, build, manifest,
+   decode smoke, and standalone boot have all passed.
 
 If a required job fails, `config.yaml` remains on its previous version. The
 run-specific images can still exist, and the per-architecture or multi-arch
 mutable `:dev` tags may already have moved because publication happens before
-the smoke and boot jobs finish. Those tags belong to the maintainer-only test
+the tests finish. Those tags belong to the maintainer-only test
 channel; they are not stable end-user releases.
 
 ## Upgrading wmbusmeters
@@ -66,7 +69,10 @@ release exists. Merging remains a human decision.
 The Docker build creates `drivers.json` for the WebUI from:
 
 - `wmbusmeters --listdrivers`, with `--listmeters` as a compatibility fallback;
-- upstream XMQ definitions under `drivers/src/*.xmq`.
+- upstream XMQ definitions under `drivers/src/*.xmq`;
+- the upstream marks of replaced drivers (`setDeprecatedBy` in
+  `src/driver_*.cc`, `driver/deprecated_by` in XMQ), written as `replaced_by`.
+  The WebUI lists these drivers last, under **Old drivers**.
 
 The image build fails unless the built-in `izar` driver is present. This check
 protects the entire class of built-in drivers: a changed list command must not
@@ -139,7 +145,7 @@ The repository currently runs these independent workflows:
   files, excluding `.git` and `.claude`;
 - `yaml-lint.yml` runs `yamllint` on the listed workflow files,
   `.github/dependabot.yml`, `config.yaml`, and `repository.yaml`;
-- `build.yaml` runs the two static contract tests before image builds, then the
+- `build.yaml` runs the static tests next to the image builds, then the
   golden decode smoke and standalone boot checks described above;
 - `changelog-draft.yml` regenerates the changelog skeleton on pushes to `main`;
 - `wmbusmeters-pin-bump.yml` performs the monthly upstream release check and

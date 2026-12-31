@@ -422,22 +422,6 @@ mkdir -p "${VENDOR_METER_DIR}" 2>/dev/null || true
 python3 "${VENDOR_TOOL}" upstream --status "${STATUS_VENDOR_FORMATS_FILE}" \
   --formats-dir "${VENDOR_FORMATS_DIR}" --wmbusmeters "${WMBUSMETERS_BIN:-/usr/bin/wmbusmeters}" 2>&1 \
   | while IFS= read -r _l; do log "${_l}"; done || true
-# Qundis walk-by block (0DFF5F). Off by default: no effect on installs that
-# never see the block. On (a) rejects walk-by records the decoder cannot
-# validate, so upstream cannot publish ciphertext as a reading, and (b) with
-# the meter AES key configured, decrypts the 2026-generation encrypted block
-# so the decoder sees plaintext. See config.yaml comment and docs/ARCHITECTURE.md.
-QDS_WALKBY_ENABLED="${QDS_WALKBY_ENABLED:-$(json_get_bool '.qds_walkby_enabled' 'false')}"
-# Optional Qundis walk-by stage, spliced between the RAW tee and wmbusmeters.
-# OFF (the default) is a plain `cat`: one long-lived process, no per-telegram
-# work, so an install that never sees a 0DFF5F block is unaffected. ON is one
-# long-lived python3 filter — deliberately not a fork per telegram, which would
-# hit the bash bookkeeping ceiling on the raw path. See rootfs/usr/bin/qds.py.
-if [[ "${QDS_WALKBY_ENABLED}" == "true" ]]; then
-  QDS_STAGE=( python3 -u /usr/bin/qds.py filter --meter-dir "${METER_DIR}" )
-else
-  QDS_STAGE=( cat )
-fi
 export VERIFY_HA_ENTITIES ESP_DIAG_HISTORY_ENABLED
 
 STATE_PREFIX="${STATE_PREFIX:-$(json_get '.state_prefix' 'wmbusmeters')}"
@@ -829,14 +813,12 @@ run_once() {
         }
       ' \
     | tee >(_raw_counter_stage) \
-    | "${QDS_STAGE[@]}" \
     | _main_wmbusmeters_stage \
     | _wmbusmeters_log_stage \
     | _decode_stage true
 else
   _raw_source \
     | tee >(_raw_counter_stage) \
-    | "${QDS_STAGE[@]}" \
     | _main_wmbusmeters_stage \
     | _wmbusmeters_log_stage \
     | _decode_stage false
