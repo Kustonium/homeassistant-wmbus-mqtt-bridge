@@ -37,6 +37,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import glob
+import itertools
 import json
 import os
 import re
@@ -189,11 +190,16 @@ class Format:
             self.tables[tname] = [_int(v, f"table {tname}") & self.mask for v in vals]
         self.vars_expr = {}
         self.vars_solve = {}
+        self.vars_try = {}
         for vname, vdef in (spec.get("vars") or {}).items():
             if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", vname):
                 raise FormatError(f"bad variable name {vname!r}")
             if "expr" in vdef:
                 self.vars_expr[vname] = compile_expr(vdef["expr"])
+            elif "try" in vdef:
+                self.vars_try[vname] = [_int(v, f"vars.{vname}.try") & self.mask for v in vdef["try"]]
+                if not self.vars_try[vname]:
+                    raise FormatError(f"variable {vname}: try is empty")
             elif "solve" in vdef:
                 s = vdef["solve"]
                 words = {k.lower(): _int(v, f"vars.{vname}.solve.word") for k, v in (s.get("word") or {}).items()}
@@ -204,10 +210,15 @@ class Format:
                     if not cw:
                         raise FormatError(f"vars.{vname}.solve.check: no word")
                     checks.append((cw, _int(ch.get("plain"), f"vars.{vname}.solve.check.plain") & self.mask))
-                self.vars_solve[vname] = (words, _int(s.get("plain"), f"vars.{vname}.solve.plain") & self.mask,
-                                          one_of, checks)
+                plain = s.get("plain")
+                if not isinstance(plain, dict):
+                    plain = {k: plain for k in words}
+                plains = {k.lower(): _int(v, f"vars.{vname}.solve.plain") & self.mask for k, v in plain.items()}
+                if set(plains) != set(words):
+                    raise FormatError(f"vars.{vname}.solve: word and plain name different frame types")
+                self.vars_solve[vname] = (words, plains, one_of, checks)
             else:
-                raise FormatError(f"variable {vname}: needs expr or solve")
+                raise FormatError(f"variable {vname}: needs expr, try or solve")
         self.steps = []
         for i, st in enumerate(spec.get("transform") or []):
             op = st.get("op")
@@ -216,7 +227,7 @@ class Format:
             if "const" in st:
                 src = ("const", _int(st["const"], f"transform[{i}].const") & self.mask)
             elif "var" in st:
-                if st["var"] not in self.vars_expr and st["var"] not in self.vars_solve:
+                if not any(st["var"] in v for v in (self.vars_expr, self.vars_try, self.vars_solve)):
                     raise FormatError(f"transform[{i}]: unknown variable {st['var']}")
                 src = ("var", st["var"])
             elif "table" in st:
@@ -236,6 +247,10 @@ class Format:
             uses = [i for i, (_, src) in enumerate(self.steps) if src == ("var", vname)]
             if uses != [len(self.steps) - 1]:
                 raise FormatError(f"variable {vname}: a solved variable must be used once, in the last step")
+        # Which value of a "try" variable a meter has is told by the solved
+        # variable: only a known value of that one proves the choice.
+        if self.vars_try and not any(one_of for _, _, one_of, _ in self.vars_solve.values()):
+            raise FormatError("a try variable needs a solved variable with one_of")
         self.frames = {}
         for ftype, fdef in (spec.get("frames") or {}).items():
             fields = []
@@ -245,8 +260,11 @@ class Format:
                     raise FormatError(f"frame {ftype}: bad field name {fname!r}")
                 fields.append((fname, _int(f.get("offset"), f"{fname}.offset"),
                                float(f.get("scale", 1)), bool(f.get("signed", False))))
+            not_sent = [str(n) for n in fdef.get("not_sent") or []]
+            if set(not_sent) & {f[0] for f in fields}:
+                raise FormatError(f"frame {ftype}: a field cannot be both sent and not_sent")
             self.frames[ftype.lower()] = {"min_len": _int(fdef.get("min_len", 0), f"frame {ftype}.min_len"),
-                                          "fields": fields}
+                                          "fields": fields, "not_sent": not_sent}
         if not self.frames:
             raise FormatError("no frames")
         self.tests = spec.get("tests") or []
@@ -290,11 +308,36 @@ class Format:
             x = (x - k) & self.mask if op == "add" else (x + k) & self.mask if op == "sub" else x ^ k
         return x
 
+    def _solve(self, p: bytes, ftype: str, seed: int, env: Dict[str, int]) -> Optional[Dict[str, int]]:
+        """The try and solved variables of a long frame for one choice of the
+        try variables, or None when the frame does not fit it."""
+        last = len(self.steps) - 1
+        found = {v: env[v] for v in self.vars_try}
+        for vname, (words, plains, one_of, _) in self.vars_solve.items():
+            c = self._word(p, words[ftype]) if ftype in words else None
+            if c is None:
+                return None
+            op = self.steps[last][0]
+            part = self._encode_upto(plains[ftype], seed, env, last)
+            val = (c - part) & self.mask if op == "add" else (part - c) & self.mask if op == "sub" else c ^ part
+            if one_of and val not in one_of:
+                return None
+            found[vname] = env[vname] = val
+        for _, _, _, checks in self.vars_solve.values():
+            for cwords, cplain in checks:
+                if ftype not in cwords:
+                    continue
+                c = self._word(p, cwords[ftype])
+                if c is None or self.decode_word(c, seed, env) != cplain:
+                    return None
+        return found
+
     def decode(self, raw: bytes, cache: Dict[str, int],
                rejected: Optional[Set[str]] = None) -> Optional[Tuple[str, Dict[str, Any]]]:
         """(meter id, fields) of one frame, or None. cache keeps solved variables per meter.
 
-        A solved variable always has some value, also when the constants of the
+        A try variable has one of a few known values, the same for a whole
+        series of meters: each is tried until the frame fits. A solved variable always has some value, also when the constants of the
         format are not those of this meter: the fields would then be plausible
         nonsense. So the value must be a known one (one_of) and other words with
         a known plain value must come out right (check); otherwise the frame is
@@ -312,34 +355,20 @@ class Format:
         mid = "".join("%02X" % b for b in reversed(raw[4:8]))
         seed = p[self.seed_byte] & self.seed_mask
         env = {k: f(ids) & self.mask for k, f in self.vars_expr.items()}
-        last = len(self.steps) - 1
-        solved: Dict[str, int] = {}
-        for vname, (words, plain, one_of, _) in self.vars_solve.items():
-            off = words.get(ftype)
-            c = self._word(p, off) if off is not None else None
-            if c is not None:
-                op = self.steps[last][0]
-                part = self._encode_upto(plain, seed, env, last)
-                val = (c - part) & self.mask if op == "add" else (part - c) & self.mask if op == "sub" else c ^ part
-                if one_of and val not in one_of:
-                    if rejected is not None:
-                        rejected.add(mid)
-                    return None
-                solved[vname] = val
-            elif f"{mid}:{vname}" not in cache:
+        if any(ftype in words for words, _, _, _ in self.vars_solve.values()):
+            for combo in itertools.product(*self.vars_try.values()):
+                solved = self._solve(p, ftype, seed, {**env, **dict(zip(self.vars_try, combo))})
+                if solved is not None:
+                    break
+            else:
+                if rejected is not None:
+                    rejected.add(mid)
+                return None
+            cache.update({f"{mid}:{vname}": val for vname, val in solved.items()})
+        for vname in [*self.vars_try, *self.vars_solve]:
+            if f"{mid}:{vname}" not in cache:
                 return None   # e.g. a short frame before any long frame of this meter
-            env[vname] = solved[vname] if vname in solved else cache[f"{mid}:{vname}"]
-        for vname in solved:
-            for cwords, cplain in self.vars_solve[vname][3]:
-                off = cwords.get(ftype)
-                if off is None:
-                    continue
-                c = self._word(p, off)
-                if c is None or self.decode_word(c, seed, env) != cplain:
-                    if rejected is not None:
-                        rejected.add(mid)
-                    return None
-        cache.update({f"{mid}:{vname}": val for vname, val in solved.items()})
+            env[vname] = cache[f"{mid}:{vname}"]
         out: Dict[str, Any] = {}
         for fname, off, scale, signed in frame["fields"]:
             c = self._word(p, off)
@@ -350,6 +379,16 @@ class Format:
                 v -= 1 << self.bits
             out[fname] = round(v * scale, 6)
         return mid, out
+
+    def merge(self, merged: Dict[str, Any], raw: bytes, fields: Dict[str, Any]) -> None:
+        """Add a decoded frame to the meter's state. Long and short frames carry
+        different fields, so the last value of each is kept, as wmbusmeters
+        does - except those the frame type says the meter does not send any more
+        (not_sent). Such a field is removed, not set to null: Discovery would
+        announce a null as a text field without its unit."""
+        merged.update(fields)
+        for name in self.frames["%02x" % raw[11 + self.frame_type_byte]]["not_sent"]:
+            merged.pop(name, None)
 
 
 def load_formats(directory: str = "", errors: Optional[List[Tuple[str, str]]] = None) -> List[Format]:
@@ -547,10 +586,8 @@ def cmd_stage(a) -> int:
                 meter = meters.get(mid)
                 if meter is None or meter[1] != fmt.driver:
                     break
-                # Long and short frames carry different fields: keep the last
-                # value of each, as wmbusmeters does, so every state is whole.
                 merged = last.setdefault(mid, {})
-                merged.update(fields)
+                fmt.merge(merged, raw, fields)
                 obj = {"_": "telegram", "media": fmt.media, "meter": fmt.driver, "driver": fmt.driver,
                        "name": meter[0], "id": mid}
                 obj.update(merged)

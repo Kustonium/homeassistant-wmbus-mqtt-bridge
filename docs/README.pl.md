@@ -475,6 +475,11 @@ calculated field name"*, pole nie powstaje, a licznik dekoduje się dalej. Pól
 stałych ta zasada nie dotyczy — tam każda nazwa jest dobra, bo nic nie jest
 przeliczane.
 
+Nie używaj nazwy pola liczonego w jego własnej formule. Przy
+`total_m3=total_m3 + 1 m3` wmbusmeters 3.1.1 dla większości sterowników stosuje
+formułę dwa razy: 6,408 m³ wróciło jako 8,408. Nadaj wynikowi nową nazwę, na
+przykład `corrected_total_m3=total_m3 + 1 m3`. WebUI i log wskazują taką formułę.
+
 Lista driverów w WebUI jest generowana z przypiętego buildu `wmbusmeters` i jego
 źródeł XMQ. Korzystaj z tego katalogu zamiast ręcznej listy w dokumentacji.
 

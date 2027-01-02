@@ -460,6 +460,11 @@ je odmietnutý: dekodér napíše *"Could not extract a valid unit from calculat
 field name"*, pole nevznikne a merač dekóduje ďalej. Konštantných polí sa to
 netýka — tam je prípustný akýkoľvek názov, pretože sa nič neprevádza.
 
+Nepoužívajte názov počítaného poľa v jeho vlastnom vzorci. Pri
+`total_m3=total_m3 + 1 m3` použije wmbusmeters 3.1.1 pri väčšine ovládačov vzorec
+dvakrát: 6,408 m³ sa vrátilo ako 8,408. Dajte výsledku nový názov, napríklad
+`corrected_total_m3=total_m3 + 1 m3`. WebUI aj log na taký vzorec upozornia.
+
 Zoznam ovládačov vo WebUI sa generuje z pripnutého zostavenia `wmbusmeters` a
 jeho XMQ zdrojov. Používajte tento katalóg namiesto ručne udržiavaného zoznamu
 v návode.

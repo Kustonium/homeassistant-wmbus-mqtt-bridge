@@ -228,14 +228,17 @@ version 0x34 (worked out in discussion #180).
 - **transform**: the steps applied to every 16-bit word (`add`, `sub`, `xor`)
   with constants, a table indexed by a frame byte (the seed) and variables. A
   variable is either an expression of the address bytes (`id0..id3`, integers,
-  `+ - ^ & | << >>`, parentheses; parsed, never `eval`ed) or solved from a word
+  `+ - ^ & | << >>`, parentheses; parsed, never `eval`ed), one of a few known
+  constants (`try`, each tried until the frame fits), or solved from a word
   whose plain value is known (allowed only in the last step). A solved variable
   always gets some value, also for a series with other constants, so a format
   can list the known values (`one_of`) and further words with a known plain
   value (`check`); a frame that does not fit is not decoded, and the log says
   so once per meter;
 - **frames**: per frame type, the fields (offset, scale) named as wmbusmeters
-  names them (`*_hca`, `*_c`, ...), so Discovery treats them like any field;
+  names them (`*_hca`, `*_c`, ...), so Discovery treats them like any field.
+  `not_sent` lists fields the meter does not send while it uses this frame type;
+  their last value is dropped instead of kept;
 - **tests**: telegrams with the values they must decode to. A file without
   tests is refused; CI runs every file's tests (`vendor_formats.py check`);
 - **upstream_probe**: a telegram and values for the check below.
@@ -884,7 +887,10 @@ Discovery behavior is designed around partial telegrams:
   only in the panel for meters without one. `no_expire` travels as the token
   `@no_expire` among the meter's exclude patterns, which reach bash, the
   Python decode stage and the publisher's DEC frame already;
-- retained configs are removed when a meter is deleted or factory reset;
+- retained configs are removed when a meter is deleted in the WebUI or factory
+  reset. For a deleted meter `webui.py` leaves a file in `.removed_meters/`, and
+  the ticker (`clear_removed_meters`) acts on it when no meter file has that id
+  any more, so the stopped decoder cannot announce the entities again;
 - the in-memory Discovery cache is reset by a pipeline restart, so the next
   telegram republishes configuration.
 
