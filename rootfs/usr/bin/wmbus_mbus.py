@@ -320,6 +320,9 @@ def field_spec_lines(spec: str, meter: str, prefix: str, option: str, warn) -> L
         if not value:
             warn(f"{option} for {meter}: '{name}' has an empty value -> skipped")
             continue
+        if prefix == "calculate_" and name in re.split(r"[^A-Za-z0-9_]", value):
+            warn(f"{option} for {meter}: the formula of '{name}' uses its own name, "
+                 f"wmbusmeters may apply it twice -> use a new name, e.g. corrected_{name}")
         out.append(f"{prefix}{name}={value}")
     return out
 

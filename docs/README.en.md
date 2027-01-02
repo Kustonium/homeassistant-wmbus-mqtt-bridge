@@ -476,6 +476,11 @@ or an unknown one (`mojepole`, `kopia_xyz`) is refused: the decoder says
 created, and the meter keeps decoding. Constant fields have no such rule — any
 name is accepted, because nothing is converted.
 
+Do not use the name of a calculated field inside its own formula. With
+`total_m3=total_m3 + 1 m3`, wmbusmeters 3.1.1 applies the formula twice for most
+drivers: 6.408 m³ came back as 8.408. Give the result a new name, for example
+`corrected_total_m3=total_m3 + 1 m3`. The WebUI and the log point out such a formula.
+
 The WebUI driver list is generated from the pinned `wmbusmeters` build and its
 XMQ sources. Use that catalog instead of a manually maintained list in this guide.
 

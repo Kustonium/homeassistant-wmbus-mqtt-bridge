@@ -3324,6 +3324,10 @@ def meter_value(line: str, media: str, meter: str, prev: Optional[List[str]]) ->
         return key, value, parts
     # No cumulative total in this telegram: keep the last one of the meter
     # rather than flicker to the live power; electricity shows no value.
+    # A vendor_ line is always the whole state of the meter (vendor_formats.py
+    # merges its frames): a reading it lacks is one the meter no longer sends.
+    if meter.startswith("vendor_"):
+        return "", "", parts
     if prev is not None and prev[0] and _PRIMARY_LIKE.search(prev[0]) and not _PRIMARY_NOT.search(prev[0]):
         return prev[0], prev[1], prev[2]
     electric = "electric" in media.lower() or "energy" in media.lower() or "electric" in meter.lower()

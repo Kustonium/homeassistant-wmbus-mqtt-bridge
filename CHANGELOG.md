@@ -1,3 +1,16 @@
+## 1.6.40
+
+### Added
+- **Panel and Meters**: when a B METERS Hydroclima allocator is heard but sends no current reading, as after New Year, a note under the empty value says so. It goes away with the first telegram that carries the reading.
+- **Calculated fields**: a warning when a formula uses its own name, for example `total_m3=total_m3 + 1 m3`. wmbusmeters then applies the formula twice for most drivers, and the value is wrong without any message. The warning is under the field while you type and in the log. Give the result a new name instead, for example `corrected_total_m3=total_m3 + 1 m3`.
+- **B METERS Hydroclima heat cost allocators (version 0x34)**: a second series, which uses another key, is now read too. Until now such an allocator showed no value. Thanks to kubasaw, who found that key with the help of Arius76's telegrams and display readings.
+
+### Fixed
+- **Removing a meter** in the WebUI now removes its entities from Home Assistant too. Until now they stayed there with their last values, and only the factory reset cleared them. The confirmation says so. Entities left from meters removed earlier are not touched: delete such a device in Home Assistant.
+- **B METERS Hydroclima heat cost allocators (version 0x34) after New Year**: the add-on kept showing December's reading as the current one. Since 1 January the allocators send another kind of telegram, with the result of the closed year and **without the current reading**. The add-on now reads it: `target_hca` and the average temperature of the previous year are right, and `allocation_hca` is unavailable until the allocator sends it again ([discussion 209](https://github.com/Kustonium/homeassistant-wmbus-mqtt-bridge/discussions/209)).
+- The same allocators: `target_hca` (previous year) could show the reading of one of the past months since 1 December. The monthly history now has twelve months instead of ten (`previous_month_11_hca` and `previous_month_12_hca` are new).
+- **Telegrams in the last 15 and 60 minutes** of a meter that fell silent: a meter still waiting for its first value kept its last counts, and old counts also raised the telegram rate per minute and the place on the heard list. They now run out everywhere.
+
 ## 1.6.39
 
 ### Changed

@@ -113,6 +113,8 @@ STATUS_DISCOVERY_DOCTOR_FILE="${RUNTIME}/status_discovery_doctor.json"
 # retained discovery, wipes runtime state and soft-reloads the pipeline so the
 # add-on returns to its post-install state. See the ticker block below.
 FACTORY_RESET_REQUEST_FILE="${BASE}/.factory_reset_request"
+# shellcheck disable=SC2034  # read by clear_removed_meters (09-discovery.sh)
+REMOVED_METERS_DIR="${BASE}/.removed_meters"
 # Per-meter AES key problem (key_missing | key_invalid) detected from
 # wmbusmeters warnings by status_detect_key_problem; cleared by the next
 # successfully decoded JSON (status_meter_seen). Read by webui.py.
@@ -558,6 +560,7 @@ start_esp_subscribers
       rm -f "${DISCOVERY_DOCTOR_REQUEST_FILE}" 2>/dev/null || true
       discovery_doctor_probe || true
     fi
+    clear_removed_meters
     # Factory reset: webui.py already emptied options.json (meters=[]) and wrote
     # the removed ids here. Consume the flag first so a slow teardown cannot be
     # re-triggered, clear each meter's retained discovery (entities vanish from

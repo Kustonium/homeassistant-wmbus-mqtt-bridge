@@ -593,6 +593,15 @@
     return `<div style="margin-top:2px;"><span class="pill bad" title="${escapeHtml(t("key_problem_hint", "Fix the AES key via the Driver… button; the pipeline reloads and decoding resumes with the next telegram."))}">🔑 ${escapeHtml(label)}</span></div>`;
   }
 
+  // The meter is heard, but its telegrams carry no current reading now (webui.py
+  // vendor_value_not_sent): a bare "—" looked like a fault.
+  const valueNotSentHint = () => t("value_not_sent_hint", "The meter is received, but its telegrams now carry only other data, such as the previous year and the monthly history. The current reading comes back by itself when the meter sends it again.");
+
+  function valueNotSentNote(row) {
+    if (!row.value_not_sent) return "";
+    return `<div style="font-size:11px;color:var(--text-soft);" title="${escapeHtml(valueNotSentHint())}">ⓘ ${escapeHtml(t("value_not_sent", "the meter is not sending a current reading now"))}</div>`;
+  }
+
   function meterValueCell(row) {
     const unit = unitFromKey(row.value_key || "");
     const hasValue = !!(row.value && row.value !== "-");
@@ -602,6 +611,7 @@
       <span style="font-weight:700;color:${valueColor};">${escapeHtml(valueStr)}</span>${unit ? ` <span class="mono" style="color:var(--text-soft);font-size:11px;">${escapeHtml(unit)}</span>` : ""}
       ${tariffFlowHtml(row)}
       ${row.value_key ? `<div class="mono" style="font-size:10px;color:var(--muted);">${escapeHtml(row.value_key)}</div>` : ""}
+      ${valueNotSentNote(row)}
       ${keyProblemPill(String(row.key_problem || ""))}
     `;
   }
@@ -2467,6 +2477,7 @@
           <div class="mt-head"><span class="mt-icon">${icon}</span><span class="mt-name">${escapeHtml(row.name || id)}</span><a class="mt-link" href="#meters" title="${escapeHtml(t("flow_open_meters", "Open in Meters"))}">↗</a></div>
           <div class="mt-id">${escapeHtml(id)}${aesLockBadge(row)}</div>
           <div class="mt-value">${escapeHtml(hasValue ? row.value : "—")}${unit ? ` <span class="mt-unit">${escapeHtml(unit)}</span>` : ""}</div>
+          ${valueNotSentNote(row)}
           <div class="mt-foot"><span style="color:${st.color}">${escapeHtml(st.label)}</span>${Number.isFinite(ageS) ? ` · ${escapeHtml(t("flow_ago", "{age} ago", {age: fmtInterval(Math.max(0, Math.round(ageS)))}))}` : ""}</div>
           <div class="mt-dots">${heard}</div>
           ${keyProblemPill(String(row.key_problem || ""))}
@@ -2611,6 +2622,7 @@
     return `
       <tr><td colspan="${colspan}" style="background:var(--surface-deep);border-top:1px solid var(--border-deep);padding:10px 14px;">
         <div style="font-size:11px;color:var(--text-soft);margin-bottom:6px;">${escapeHtml(t("published_fields_title", "Published fields (last telegram)"))}${row.last_json_ts ? ` · ${fmtTime(row.last_json_ts)}` : ""}</div>
+        ${row.value_not_sent ? `<div style="font-size:11px;margin-bottom:6px;">ⓘ ${escapeHtml(valueNotSentHint())}</div>` : ""}
         ${inner}
       </td></tr>`;
   }
@@ -4544,9 +4556,11 @@
   // must not throw the half-written formula away.
   window.__modalCalcSet = function (value) {
     if (state.modal) state.modal.calculatedFields = String(value == null ? "" : value);
+    updateCalcSelfWarning("meter-calculated-warning", value);
   };
   window.__editModalCalcSet = function (value) {
     if (state.editModal) state.editModal.calculatedFields = String(value == null ? "" : value);
+    updateCalcSelfWarning("edit-meter-calculated-warning", value);
   };
   window.__modalStaticSet = function (value) {
     if (state.modal) state.modal.staticFields = String(value == null ? "" : value);
@@ -4597,6 +4611,40 @@
       "half_m3=total_m3 / 2 counter",
     ],
   };
+
+  // Names whose formula reads the same name ("total_m3=total_m3 + 1 m3").
+  // wmbusmeters 3.1.1 applies such a formula twice for most drivers, without a
+  // word in its log (wmbusmeters issue 2237). Only the exact name does that:
+  // total_m3 from target_m3, or total_l from total_m3, is computed once.
+  function calcSelfNames(text) {
+    return String(text || "").split(/[;\n]/)
+      .map(entry => {
+        const at = entry.indexOf("=");
+        return at < 0 ? ["", ""] : [entry.slice(0, at).trim(), entry.slice(at + 1)];
+      })
+      .filter(([name, formula]) => name && formula.split(/[^A-Za-z0-9_]+/).includes(name))
+      .map(([name]) => name);
+  }
+
+  function calcSelfWarningText(text) {
+    return [...new Set(calcSelfNames(text))].map(name =>
+      t("calculated_fields_self", "{name}: the formula uses its own name, so wmbusmeters may apply it twice and show a wrong value. Give the result a new name, e.g. corrected_{name}.")
+        .split("{name}").join(name)).join(" ");
+  }
+
+  // The input is not re-rendered while typing, so the line under it is updated
+  // in place; a render draws the same text from state.
+  function updateCalcSelfWarning(id, text) {
+    const box = document.getElementById(id);
+    if (!box) return;
+    box.textContent = calcSelfWarningText(text);
+    box.hidden = !box.textContent;
+  }
+
+  function calcSelfWarningHtml(id, text) {
+    const message = calcSelfWarningText(text);
+    return `<div id="${id}" role="status" style="font-size:11px;color:var(--status-warn-strong);margin-top:4px;"${message ? "" : " hidden"}>${escapeHtml(message)}</div>`;
+  }
 
   function presetRow(kind, scope) {
     const chips = (FIELD_PRESETS[kind] || []).map(text => `
@@ -4718,6 +4766,7 @@
             <input id="edit-meter-calculated-fields" autocomplete="off" value="${escapeHtml(em.calculatedFields || "")}"
               placeholder="${escapeHtml(t("calculated_fields_placeholder", "e.g. difftemp_c=flow_temperature_c - return_temperature_c"))}"
               oninput="window.__editModalCalcSet(this.value)">
+            ${calcSelfWarningHtml("edit-meter-calculated-warning", em.calculatedFields)}
             ${presetRow("calc", "edit")}
             <div style="font-size:10px;color:var(--muted);margin-top:3px;">${escapeHtml(t("calculated_fields_hint", "wmbusmeters computes these from the telegram and they become entities like any other field. One name=formula per entry, separated by semicolons. The arithmetic is unit-aware: total_m3 / 2 counter works, total_m3 * 2 does not."))}</div>
             <label for="edit-meter-static-fields" style="margin-top:8px;">${escapeHtml(t("static_fields_label", "Constant fields"))}</label>
@@ -4960,6 +5009,7 @@
                     value="${escapeHtml(modal.calculatedFields || "")}"
                     placeholder="${escapeHtml(t("calculated_fields_placeholder", "e.g. difftemp_c=flow_temperature_c - return_temperature_c"))}"
                     oninput="window.__modalCalcSet(this.value)">
+                  ${calcSelfWarningHtml("meter-calculated-warning", modal.calculatedFields)}
                   ${presetRow("calc", "add")}
                   <div style="font-size:10px;color:var(--muted);margin-top:3px;">${escapeHtml(t("calculated_fields_hint", "wmbusmeters computes these from the telegram and they become entities like any other field. One name=formula per entry, separated by semicolons. The arithmetic is unit-aware: total_m3 / 2 counter works, total_m3 * 2 does not."))}</div>
                   <label for="meter-static-fields" style="margin-top:8px;">
@@ -7967,7 +8017,7 @@
 
     if (action === "remove-meter") {
       const id = target.dataset.id || "";
-      if (!id || !window.confirm(t("webui_remove_confirm", "Remove meter {id}?", {id}))) return;
+      if (!id || !window.confirm(t("webui_remove_confirm", "Remove meter {id}? Its entities disappear from Home Assistant.", {id}))) return;
       try {
         await postApi("remove-meter", {meter_id: id});
         triggerSoftReload(`${t("webui_meter_removed", "Meter removed.")} ${t("reloading_pipeline", "Applying meter changes…")}`);
@@ -8001,7 +8051,7 @@
     if (action === "remove-selected-meters") {
       const ids = Array.from(state.selectedRemoval);
       if (!ids.length) return;
-      if (!window.confirm(t("remove_selected_confirm", "Remove {n} selected meter(s) from the configuration?", {n: ids.length}))) return;
+      if (!window.confirm(t("remove_selected_confirm", "Remove {n} selected meter(s) from the configuration? Their entities disappear from Home Assistant.", {n: ids.length}))) return;
       try {
         for (const id of ids) {
           await postApi("remove-meter", {meter_id: id});

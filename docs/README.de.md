@@ -487,6 +487,12 @@ field name"*, das Feld entsteht nicht, und der Zähler dekodiert weiter. Für
 konstante Felder gilt das nicht — dort ist jeder Name zulässig, da nichts
 umgerechnet wird.
 
+Verwende den Namen eines berechneten Feldes nicht in seiner eigenen Formel. Bei
+`total_m3=total_m3 + 1 m3` wendet wmbusmeters 3.1.1 die Formel bei den meisten
+Treibern zweimal an: 6,408 m³ kamen als 8,408 zurück. Gib dem Ergebnis einen neuen
+Namen, zum Beispiel `corrected_total_m3=total_m3 + 1 m3`. WebUI und Log weisen auf
+eine solche Formel hin.
+
 Die Treiberliste der WebUI wird aus dem festgelegten `wmbusmeters`-Build und
 dessen XMQ-Quellen erzeugt. Nutze diesen Katalog statt einer manuellen Liste.
 

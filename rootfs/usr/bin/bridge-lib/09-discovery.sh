@@ -484,6 +484,26 @@ clear_meter_discovery() {
       -t "${DISCOVERY_PREFIX}/binary_sensor/wmbus_${id}/+/config" 2>/dev/null || true)
 }
 
+# Entities of meters removed in the WebUI (webui.py _clear_entities_of: one file
+# per id). Called by the heartbeat ticker. A meter is cleared only when no meter
+# file has it any more: the decoder that still knew it is stopped by then, so
+# its last telegram cannot announce the entities again. Without a broker the
+# request waits. A few per call, because each one listens to the broker for 2 s.
+clear_removed_meters() {
+  local f id n=0
+  [[ ! -s "${STATUS_BROKER_ERROR_FILE}" ]] || return 0
+  for f in "${REMOVED_METERS_DIR}"/*; do
+    [[ -f "${f}" ]] || continue
+    id="${f##*/}"
+    grep -rqixF "id=${id}" "${METER_DIR}" "${VENDOR_METER_DIR}" 2>/dev/null && continue
+    rm -f "${f}"
+    clear_meter_discovery "${id}" || true
+    log "meter ${id} removed: its Home Assistant entities are cleared"
+    (( ++n < 3 )) || break
+  done
+  return 0
+}
+
 # Per-ESP coverage sensor: how many DISTINCT meters that board has heard this
 # session, published as its own Home Assistant entity.
 #

@@ -107,6 +107,9 @@ STATUS_DISCOVERY_DOCTOR_JSON = RUNTIME / "status_discovery_doctor.json"
 # flag, clears each meter's retained discovery, wipes runtime state and
 # soft-reloads — returning the add-on to its post-install state.
 FACTORY_RESET_REQUEST = BASE / ".factory_reset_request"
+# One empty file per removed meter, named by its id: bridge.sh clears its
+# retained Discovery (clear_removed_meters) once no decoder has the meter.
+REMOVED_METERS_DIR = BASE / ".removed_meters"
 WMBUSMETERS_BIN = "/usr/bin/wmbusmeters"
 OPTIONS_JSON = BASE / "options.json"
 # Add-on manifest, baked next to this script (Dockerfile: COPY config.yaml
@@ -899,12 +902,29 @@ def _vendor_decode(fmt, raws: list) -> dict:
     fields: dict = {}
     for raw in raws:
         try:
-            res = fmt.decode(bytes.fromhex(re.sub(r"\s+", "", raw)), cache)
+            frame = bytes.fromhex(re.sub(r"\s+", "", raw))
+            res = fmt.decode(frame, cache)
         except ValueError:
             continue
         if res:
-            fields.update(res[1])
+            fmt.merge(fields, frame, res[1])
     return fields
+
+
+def vendor_value_not_sent(driver, value, last_json) -> bool:
+    """Is the meter without a value because of the frames it sends now: the last
+    decoded data lack every field one of the format's frame types lists as
+    not_sent? Then the meter is well, and the panel says so instead of "-"."""
+    if str(value or "").strip() not in ("", "-"):
+        return False
+    fmt = next((f for f in usable_vendor_formats() if f.driver == driver), None)
+    try:
+        data = json.loads(last_json or "")
+    except (TypeError, ValueError):
+        return False
+    if fmt is None or not isinstance(data, dict):
+        return False
+    return any(fr["not_sent"] and not set(fr["not_sent"]) & set(data) for fr in fmt.frames.values())
 
 
 def apply_vendor_hints(candidates: list) -> None:
@@ -2394,6 +2414,7 @@ def add_meter_to_options(meter_id: str, driver: str, key: str, meter_name: str =
         entry["static_fields"] = static_fields
     meters.append(entry)
     options["meters"] = meters
+    _clear_entities_of(meter_id, False)
 
     # Try Supervisor API first — this persists across restarts
     token = os.environ.get("SUPERVISOR_TOKEN", "")
@@ -2518,6 +2539,20 @@ def _cleanup_preview_cache(meter_id: str, remove_preview_file: bool = True) -> N
             pass
 
 
+def _clear_entities_of(meter_id: str, wanted: bool) -> None:
+    """Ask bridge.sh to clear the entities of a removed meter, or take the
+    request back when the meter is added again."""
+    path = REMOVED_METERS_DIR / normalize_meter_id(meter_id)
+    try:
+        if wanted:
+            REMOVED_METERS_DIR.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        elif path.exists():
+            path.unlink()
+    except OSError as exc:
+        webui_add_event("warn", f"Meter {meter_id}: entities stay in Home Assistant: {exc}")
+
+
 def remove_meter_from_options(meter_id: str) -> tuple[bool, str]:
     """Remove a meter from options via HA Supervisor API."""
     import urllib.request
@@ -2563,6 +2598,7 @@ def remove_meter_from_options(meter_id: str) -> tuple[bool, str]:
                     # Remove from TSV immediately — bridge.sh won't clean it on its own
                     _remove_meter_from_tsv(meter_id)
                     _cleanup_preview_cache(meter_id)
+                    _clear_entities_of(meter_id, True)
                     msg = f"Meter {meter_id} removed. Reloading pipeline to apply."
                     webui_add_event("ok", msg)
                     return True, msg
@@ -2576,6 +2612,7 @@ def remove_meter_from_options(meter_id: str) -> tuple[bool, str]:
     write_json_atomic(OPTIONS_JSON, options)
     _remove_meter_from_tsv(meter_id)
     _cleanup_preview_cache(meter_id)
+    _clear_entities_of(meter_id, True)
     msg = f"Meter {meter_id} removed (file only — no SUPERVISOR_TOKEN). Reloading pipeline to apply."
     webui_add_event("warn", msg)
     return True, msg
@@ -3806,6 +3843,23 @@ def parse_iso_time(value: str) -> datetime | None:
         return None
 
 
+def expire_seen_windows(rows: list) -> None:
+    """seen_15m and seen_60m are counted when a telegram arrives, so the row of
+    a meter that fell silent keeps its last numbers. Zero the windows its last
+    telegram is already outside of; a row without a time is left alone."""
+    now = datetime.now(timezone.utc)
+    for row in rows:
+        seen = parse_iso_time(str(row.get("last_seen") or ""))
+        if seen is None:
+            continue
+        if seen.tzinfo is None:
+            seen = seen.replace(tzinfo=timezone.utc)
+        age_s = (now - seen).total_seconds()
+        for field, minutes in (("seen_15m", 15), ("seen_60m", 60)):
+            if age_s > minutes * 60 and safe_int(row.get(field)):
+                row[field] = "0"
+
+
 # ── REMOVED: discover_stability() — dead code (never called).
 # ── REMOVED: event_level_for_ui() — ported to app.js as eventLevelForUi().
 
@@ -3850,6 +3904,7 @@ def state(include_ignored: bool = False) -> dict:
         METERS_TSV,
         ["id", "name", "driver", "media", "value_key", "value", "last_seen", "discovery", "seen_count", "avg_interval_s", "seen_15m", "seen_60m", "value_parts"],
     )
+    expire_seen_windows(meters)
     # Attach the last full decoded JSON (string, parsed client-side) so the
     # meters view can expand a row into the list of published fields.
     reported_by_id = {
@@ -3892,6 +3947,8 @@ def state(include_ignored: bool = False) -> dict:
         if lj:
             m["last_json"] = lj.get("json", "")
             m["last_json_ts"] = lj.get("ts", "")
+            if vendor_value_not_sent(m.get("driver"), m.get("value"), m["last_json"]):
+                m["value_not_sent"] = True
         if mid_norm in key_problem_by_id:
             m["key_problem"] = key_problem_by_id[mid_norm]
         if has_key_by_id.get(mid_norm):
@@ -3900,6 +3957,7 @@ def state(include_ignored: bool = False) -> dict:
         CANDIDATES_TSV,
         ["id", "driver", "type", "last_seen", "seen_count", "avg_interval_s", "seen_15m", "seen_60m", "manufacturer"],
     )
+    expire_seen_windows(candidates)
     events = read_tsv(EVENTS_TSV, ["time", "level", "message"], limit=80, reverse=True)
     search_candidates = read_search_candidates()
     search_matches = read_search_matches()
@@ -4443,24 +4501,10 @@ def state(include_ignored: bool = False) -> dict:
     # are not part of the live "known" listing. Flag exposed so the table can draw
     # a divider before the block.
     #
-    # IMPORTANT: age-adjust the stored counters exactly like app.js does before
-    # display (seen15mAdj/seen60mAdj). status_candidates.tsv keeps the LAST known
-    # positive seen_15m/seen_60m even after the meter goes quiet; without this the
-    # backend sort would treat a long-silent candidate (UI shows 0/0) as active
-    # and float it to the TOP of its group, contradicting the displayed 0/0.
-    def _seen_age_s(c: dict):
-        dt = parse_iso_time(str(c.get("last_seen") or ""))
-        if dt is None:
-            return None
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return (_now_utc - dt).total_seconds()
-
+    # The counters are already expired (expire_seen_windows), so a long-silent
+    # candidate does not count as active here.
     def _silent(c: dict) -> int:
-        age_s = _seen_age_s(c)
-        seen_15m = safe_int(c.get("seen_15m")) if (age_s is None or age_s <= 15 * 60) else 0
-        seen_60m = safe_int(c.get("seen_60m")) if (age_s is None or age_s <= 60 * 60) else 0
-        return 0 if (seen_15m > 0 or seen_60m > 0) else 1
+        return 0 if (safe_int(c.get("seen_15m")) > 0 or safe_int(c.get("seen_60m")) > 0) else 1
     for c in candidates:
         c["recent_silent"] = "true" if _silent(c) else "false"
         rep = reported_by_id.get(normalize_meter_id(c.get("id")), "")
